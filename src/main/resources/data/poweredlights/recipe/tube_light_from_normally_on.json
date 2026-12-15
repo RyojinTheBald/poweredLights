@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "item": "poweredlights:tube_light_normally_on"
+    }
+  ],
+  "result": {
+    "id": "poweredlights:tube_light",
+    "count": 1
+  }
+}

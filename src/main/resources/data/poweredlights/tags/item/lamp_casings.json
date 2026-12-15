@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "#create:casing",
+      "required": false
+    },
+    {
+      "id": "powergrid:conductive_casing",
+      "required": false
+    }
+  ]
+}

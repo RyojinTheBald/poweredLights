@@ -1,0 +1,169 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.150'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+repositories {
+    maven {
+        name = 'GeckoLib'
+        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
+        content { includeGroup 'software.bernie.geckolib' }
+    }
+    maven { url = 'https://maven.createmod.net' }          // Create, Ponder, Flywheel
+    maven { url = 'https://mvn.devos.one/snapshots' }       // Registrate
+    maven { url = 'https://maven.architectury.dev/' }       // Architectury API (Power Grid)
+    maven {
+        name = 'BlameJared'                                  // Veil
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'foundry.veil' }
+    }
+    maven {
+        name = 'Modrinth'
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+}
+
+// A second runtime for game tests with real power mods installed. It adds nothing but mods:
+//   ./gradlew runGameTestServerPower -PpowerMods=cee|pg|both      (default: cee)
+// Power Grid cannot start in a development environment: Create's Registrate turns an "unused
+// register callback" warning that Power Grid triggers into an error there. Power Grid (and every
+// combination, against the built jar) is tested on production servers by tools/boot_test.sh.
+sourceSets {
+    powerMods {
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+
+neoForge {
+    version = neo_version
+    addModdingDependenciesTo(sourceSets.powerMods)
+
+    runs {
+        client {
+            client()
+            // ./gradlew runClient -PquickPlay=<save name> opens that singleplayer world directly.
+            if (project.hasProperty('quickPlay')) {
+                programArguments.addAll '--quickPlaySingleplayer', project.property('quickPlay').toString()
+            }
+        }
+        server {
+            server()
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+        gameTestServerPower {
+            type = 'gameTestServer'
+            sourceSet = sourceSets.powerMods
+            gameDirectory = project.file('runs/power')
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+        // The client with Create (and whichever power mods -PpowerMods selects), to look at casings.
+        clientPower {
+            client()
+            sourceSet = sourceSets.powerMods
+            gameDirectory = project.file('runs/power-client')
+            if (project.hasProperty('quickPlay')) {
+                programArguments.addAll '--quickPlaySingleplayer', project.property('quickPlay').toString()
+            }
+        }
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
+    }
+}
+
+dependencies {
+    implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+
+    // Optional integrations: compile-only, never required at runtime.
+    compileOnly("com.simibubi.create:create-${minecraft_version}:${create_version}:slim") { transitive = false }
+    compileOnly("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc${minecraft_version}") { transitive = false }
+    compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-${minecraft_version}:${flywheel_version}") { transitive = false }
+    compileOnly("com.tterrag.registrate:Registrate:${registrate_version}") { transitive = false }
+    compileOnly("dev.architectury:architectury-neoforge:${architectury_version}") { transitive = false }
+    compileOnly("maven.modrinth:power-grid:${powergrid_version}") { transitive = false }
+    compileOnly("maven.modrinth:create-electro-energetics:${cee_version}") { transitive = false }
+    compileOnly("foundry.veil:veil-neoforge-${minecraft_version}:${veil_version}") { transitive = false }
+
+    // The power mods themselves, for the gameTestServerPower run only.
+    def powerMods = (findProperty('powerMods') ?: 'cee').toString()
+    powerModsRuntimeOnly "maven.modrinth:create:${create_modrinth_version}"
+    // ./gradlew runClientPower -PwithVeil also loads Veil, to look at its lights.
+    if (project.hasProperty('withVeil')) {
+        powerModsRuntimeOnly("foundry.veil:veil-neoforge-${minecraft_version}:${veil_version}") { transitive = false }
+    }
+    // Not a power mod: here so the beam tests can check framed blocks with a camo applied.
+    powerModsRuntimeOnly "maven.modrinth:framedblocks:${framedblocks_version}"
+    if (powerMods in ['pg', 'both']) {
+        powerModsRuntimeOnly "dev.architectury:architectury-neoforge:${architectury_version}"
+        powerModsRuntimeOnly "maven.modrinth:power-grid:${powergrid_version}"
+    }
+    if (powerMods in ['cee', 'both']) {
+        powerModsRuntimeOnly "maven.modrinth:create-electro-energetics:${cee_version}"
+    }
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+    // Tests compare the Java terminal layout with tools/studs.json, written by the asset port.
+    systemProperty 'poweredlights.projectDir', projectDir.absolutePath
+}
+
+var generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_version            : mod_version,
+            geckolib_version_range : geckolib_version_range,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+// The licence travels with the jar.
+tasks.named('jar') {
+    from('LICENSE') {
+        rename { "LICENSE_${mod_id}" }
+    }
+}

@@ -1,0 +1,154 @@
+package com.poweredlights;
+
+import com.poweredlights.block.LampFamily;
+import com.poweredlights.power.PowerSource;
+import java.util.EnumMap;
+import java.util.Map;
+import net.neoforged.neoforge.common.ModConfigSpec;
+
+/** {@code config/poweredlights-common.toml}. */
+public final class Config {
+    public static final ModConfigSpec SPEC;
+
+    private static final ModConfigSpec.BooleanValue REQUIRE_POWER;
+    private static final ModConfigSpec.IntValue DEBOUNCE_TICKS;
+    private static final ModConfigSpec.IntValue MAX_READS;
+    private static final ModConfigSpec.IntValue MAX_CHANGES;
+    private static final ModConfigSpec.IntValue REBUILD_COOLDOWN;
+    private static final ModConfigSpec.IntValue AIM_SETTLE;
+    /** Game tests run without a budget unless a test sets one, so their timing does not depend on each other. */
+    private static final boolean UNDER_TEST = net.neoforged.neoforge.gametest.GameTestHooks.isGametestEnabled()
+            || Boolean.getBoolean("poweredlights.selftest");
+    @javax.annotation.Nullable
+    private static volatile long[] testBudget;
+    private static final Map<PowerSource, Map<LampFamily, ModConfigSpec.DoubleValue>> RESISTANCE = new EnumMap<>(PowerSource.class);
+    private static final Map<PowerSource, Map<LampFamily, ModConfigSpec.DoubleValue>> MIN_VOLTS = new EnumMap<>(PowerSource.class);
+
+    static {
+        ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
+
+        builder.comment("How lamps use electricity. Only applies while Create: Power Grid or",
+                "Create: Electro Energetics is installed; without them lamps never need power.").push("power");
+        REQUIRE_POWER = builder
+                .comment("If true, a lamp only lights while its two wire terminals are supplied with at least",
+                        "the minimum voltage below. If false, lamps behave as if no power mod were installed.")
+                .define("requirePower", true);
+        DEBOUNCE_TICKS = builder
+                .comment("How many ticks a supply has to stay above (or below) the minimum before the lamp",
+                        "switches. Prevents flicker when the voltage hovers around the minimum.")
+                .defineInRange("debounceTicks", 10, 1, 200);
+
+        builder.pop();
+
+        builder.comment("How much work light sources may do per tick. Working out where a beam lands is spread",
+                "over ticks so that many lamps rebuilding at once take longer instead of stalling the server.")
+                .push("performance");
+        MAX_READS = builder
+                .comment("Blocks all light sources together may examine per tick while working out their light.")
+                .defineInRange("maxLightReadsPerTick", 20000, 1000, 10_000_000);
+        MAX_CHANGES = builder
+                .comment("Invisible light blocks all light sources together may place or remove per tick.")
+                .defineInRange("maxLightChangesPerTick", 1500, 50, 1_000_000);
+        REBUILD_COOLDOWN = builder
+                .comment("Minimum ticks between rebuilds of one light source caused by blocks changing in its light.")
+                .defineInRange("rebuildCooldownTicks", 20, 0, 1200);
+        AIM_SETTLE = builder
+                .comment("Ticks a lamp's aim must stay unchanged before its beam is rebuilt.")
+                .defineInRange("aimSettleTicks", 10, 0, 200);
+        builder.pop();
+
+        builder.push("power");
+        section(builder, PowerSource.POWERGRID, "powergrid", "Create: Power Grid",
+                // ohms, minimum volts
+                new double[] {120.0, 100.0},   // floodlight: 120 W at 120 V
+                new double[] {180.0, 100.0},   // spotlight:   80 W
+                new double[] {240.0, 100.0},   // factory:     60 W
+                new double[] {720.0, 100.0});  // office LED:  20 W
+        section(builder, PowerSource.CEE, "electroenergetics", "Create: Electro Energetics",
+                new double[] {250.0, 100.0},   // floodlight: 250 W at 250 V
+                new double[] {400.0, 100.0},   // spotlight:  ~155 W
+                new double[] {500.0, 100.0},   // factory:    125 W
+                new double[] {1000.0, 100.0}); // office LED: ~60 W, the same load as CEE's own bulb
+        builder.pop();
+
+        SPEC = builder.build();
+    }
+
+    private Config() {
+    }
+
+    private static void section(ModConfigSpec.Builder builder, PowerSource source, String key, String modName,
+            double[]... defaults) {
+        builder.comment("Each lamp is a fixed resistor between its two terminals when wired with " + modName + ".").push(key);
+        Map<LampFamily, ModConfigSpec.DoubleValue> resistance = new EnumMap<>(LampFamily.class);
+        Map<LampFamily, ModConfigSpec.DoubleValue> minVolts = new EnumMap<>(LampFamily.class);
+        for (LampFamily family : LampFamily.values()) {
+            String name = switch (family) {
+                case FLOODLIGHT -> "floodlight";
+                case SPOTLIGHT -> "spotlight";
+                case TUBE_LIGHT -> "tubeLight";
+                case LED_PANEL -> "ledPanel";
+            };
+            double[] values = defaults[family.ordinal()];
+            resistance.put(family, builder
+                    .comment("Resistance in ohms. Lower draws more current.")
+                    .defineInRange(name + "Resistance", values[0], 0.1, 1.0e9));
+            minVolts.put(family, builder
+                    .comment("Minimum voltage across the terminals for the lamp to light.")
+                    .defineInRange(name + "MinVolts", values[1], 0.0, 1.0e9));
+        }
+        RESISTANCE.put(source, resistance);
+        MIN_VOLTS.put(source, minVolts);
+        builder.pop();
+    }
+
+    public static boolean requirePower() {
+        return value(REQUIRE_POWER);
+    }
+
+    public static int debounceTicks() {
+        return value(DEBOUNCE_TICKS);
+    }
+
+    public static long maxLightReadsPerTick() {
+        long[] override = testBudget;
+        if (override != null) {
+            return override[0];
+        }
+        return UNDER_TEST ? Long.MAX_VALUE : value(MAX_READS);
+    }
+
+    public static long maxLightChangesPerTick() {
+        long[] override = testBudget;
+        if (override != null) {
+            return override[1];
+        }
+        return UNDER_TEST ? Long.MAX_VALUE : value(MAX_CHANGES);
+    }
+
+    public static int rebuildCooldownTicks() {
+        return value(REBUILD_COOLDOWN);
+    }
+
+    public static int aimSettleTicks() {
+        return value(AIM_SETTLE);
+    }
+
+    /** Game tests only: sets the per-tick budget, or restores the test default (unlimited) with null. */
+    public static void budgetForTests(@javax.annotation.Nullable Long reads, @javax.annotation.Nullable Long changes) {
+        testBudget = reads == null || changes == null ? null : new long[] {reads, changes};
+    }
+
+    public static double resistance(PowerSource source, LampFamily family) {
+        return value(RESISTANCE.get(source).get(family));
+    }
+
+    public static double minVolts(PowerSource source, LampFamily family) {
+        return value(MIN_VOLTS.get(source).get(family));
+    }
+
+    /** Config values cannot be read before the file is loaded; fall back to the default until then. */
+    private static <T> T value(ModConfigSpec.ConfigValue<T> value) {
+        return SPEC.isLoaded() ? value.get() : value.getDefault();
+    }
+}

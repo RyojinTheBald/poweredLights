@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "ingredients": [
+    {
+      "item": "poweredlights:floodlight_normally_on"
+    }
+  ],
+  "result": {
+    "id": "poweredlights:floodlight",
+    "count": 1
+  }
+}

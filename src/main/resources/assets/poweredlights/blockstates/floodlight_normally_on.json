@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "poweredlights:block/floodlight_normally_on"
+    }
+  }
+}

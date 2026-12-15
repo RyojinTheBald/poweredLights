@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "poweredlights:block/spotlight_normally_on"
+    }
+  }
+}

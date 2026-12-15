@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "poweredlights:block/tube_light"
+    }
+  }
+}

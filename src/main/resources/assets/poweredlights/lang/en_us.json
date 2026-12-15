@@ -1,0 +1,21 @@
+{
+  "block.poweredlights.floodlight": "Floodlight",
+  "block.poweredlights.floodlight_normally_on": "Floodlight (Normally On)",
+  "block.poweredlights.spotlight": "Spotlight",
+  "block.poweredlights.spotlight_normally_on": "Spotlight (Normally On)",
+  "block.poweredlights.tube_light": "Tube Light",
+  "block.poweredlights.tube_light_normally_on": "Tube Light (Normally On)",
+  "block.poweredlights.led_panel": "LED Panel",
+  "block.poweredlights.led_panel_normally_on": "LED Panel (Normally On)",
+  "itemGroup.poweredlights": "Powered Lights",
+  "poweredlights.aim.title": "Aim",
+  "poweredlights.aim.pan_left": "Pan left",
+  "poweredlights.aim.pan_right": "Pan right",
+  "poweredlights.aim.tilt_up": "Tilt up",
+  "poweredlights.aim.tilt_down": "Tilt down",
+  "poweredlights.aim.target": "Aim at block…",
+  "poweredlights.aim.pick": "Right-click a block to aim the lamp at it. Sneak-click to cancel.",
+  "poweredlights.aim.aimed": "Lamp aimed.",
+  "poweredlights.aim.refused": "The lamp can't point there.",
+  "poweredlights.aim.cancelled": "Aiming cancelled."
+}

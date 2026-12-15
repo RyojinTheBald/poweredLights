@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "poweredlights:floodlight",
+    "poweredlights:floodlight_normally_on",
+    "poweredlights:spotlight",
+    "poweredlights:spotlight_normally_on",
+    "poweredlights:tube_light",
+    "poweredlights:tube_light_normally_on",
+    "poweredlights:led_panel",
+    "poweredlights:led_panel_normally_on"
+  ]
+}

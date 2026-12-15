@@ -1,0 +1,38 @@
+{
+  "FLOODLIGHT": {
+    "offset_px": 7.0,
+    "height_px": 13.5,
+    "size_px": [
+      1,
+      1,
+      1
+    ]
+  },
+  "SPOTLIGHT": {
+    "offset_px": 7.0,
+    "height_px": 13.5,
+    "size_px": [
+      1,
+      1,
+      1
+    ]
+  },
+  "TUBE_LIGHT": {
+    "offset_px": 4.5,
+    "height_px": 14.5,
+    "size_px": [
+      1,
+      1,
+      1
+    ]
+  },
+  "LED_PANEL": {
+    "offset_px": 7.5,
+    "height_px": 14.5,
+    "size_px": [
+      1,
+      1,
+      1
+    ]
+  }
+}

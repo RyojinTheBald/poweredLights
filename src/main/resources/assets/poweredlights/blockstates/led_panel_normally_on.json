@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "poweredlights:block/led_panel_normally_on"
+    }
+  }
+}
