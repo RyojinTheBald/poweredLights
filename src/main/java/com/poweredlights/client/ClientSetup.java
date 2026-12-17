@@ -60,7 +60,10 @@ public final class ClientSetup {
 
         @SubscribeEvent
         public static void onRenderLevel(RenderLevelStageEvent event) {
-            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+            // After the tripwire layer, not the translucent one: Distant Horizons blends its far terrain
+            // over the picture at the start of the tripwire layer, and a beam already drawn by then is
+            // wiped out wherever the ground behind it lies in that blend.
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS) {
                 LampBeams.renderAll(event);
             }
         }

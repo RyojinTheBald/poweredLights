@@ -74,7 +74,8 @@ blocks that touch only at an edge.
 
 Lit floodlights and spotlights draw a faint cone along their beam, cut short at the first block
 that stops light. It is only a drawing, made once a frame for the lamps within 112 blocks: what is
-lit is decided by the server. Client settings (`config/poweredlights-client.toml`, section `beam`):
+lit is decided by the server. It is drawn after all of the world's blocks, which is late enough
+that Distant Horizons' blend between near and far terrain does not wipe it out. Client settings (`config/poweredlights-client.toml`, section `beam`):
 `enabled`, `opacity`, `spotlightLength` (16), `floodlightLength` (6).
 
 With the **Veil** mod installed, the 16 lit floodlights and spotlights nearest the camera also get
@@ -198,7 +199,9 @@ and its brightness has not been tuned by eye.
 Not verified: Create's value box and slider board as drawn and used by hand (their logic is tested
 through the same server-side calls Create makes); applying a casing or attaching a wire by hand;
 Power Grid's conductive casing on screen (Power Grid cannot run in a development client); lamps on
-a real moving contraption; the item icon's head pose after its last adjustment.
+a real moving contraption; the item icon's head pose after its last adjustment; the drawn beam
+with Distant Horizons installed (when it is drawn was chosen from reading that mod's 3.4 source and
+the game's render order, not from seeing the two run together).
 
 Known limits: structures and contraptions turn a lamp's mounting with its block but not where its
 head is aimed; a lamp's outline is half a pixel narrower than its hub caps, so a click on a cap goes

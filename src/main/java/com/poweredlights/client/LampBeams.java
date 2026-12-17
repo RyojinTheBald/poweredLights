@@ -63,7 +63,7 @@ public final class LampBeams {
     }
 
     /**
-     * Draws every beam in view. Called once a frame after the world's translucent blocks, not from
+     * Draws every beam in view. Called once a frame after the world's blocks are all drawn, not from
      * the lamps' own renderers: those stop running when a lamp is hidden or off screen, and a beam
      * is usually visible long after its lamp is not.
      */
