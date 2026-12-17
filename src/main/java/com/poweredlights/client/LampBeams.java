@@ -99,12 +99,19 @@ public final class LampBeams {
                 buffer = buffers.getBuffer(renderType);
             }
             Vec3[][] rings = ringsFor(lamp, beam);
-            cone(rings[0], rings[1], opacity * 0.45F, camera, pose, buffer, strengthInColour);
-            cone(rings[2], rings[3], opacity, camera, pose, buffer, strengthInColour);
+            float strength = opacity * power(lamp);
+            cone(rings[0], rings[1], strength * 0.45F, camera, pose, buffer, strengthInColour);
+            cone(rings[2], rings[3], strength, camera, pose, buffer, strengthInColour);
         }
         if (buffer != null) {
             buffers.endBatch(renderType);
         }
+    }
+
+    /** How much of its full brightness a lamp has, 0 to 1. */
+    public static float power(BlockEntity blockEntity) {
+        BlockState state = blockEntity.getBlockState();
+        return state.getBlock() instanceof LampBlock lamp ? lamp.brightness(state) / 15.0F : 0.0F;
     }
 
     /** The beam of this lamp as it should be drawn now, or null if it has none. */

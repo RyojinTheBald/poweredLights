@@ -34,7 +34,7 @@ public final class VeilBeamBackend implements BeamLights.Backend {
 
     private final Map<BlockEntity, Shown> lights = new IdentityHashMap<>();
 
-    private record Shown(LightRenderHandle<AreaLightData> handle, BeamShape beam, boolean shadows) {
+    private record Shown(LightRenderHandle<AreaLightData> handle, BeamShape beam, float power, boolean shadows) {
     }
 
     /** Touches what this class relies on, so a Veil that has changed fails here and not mid-frame. */
@@ -51,14 +51,14 @@ public final class VeilBeamBackend implements BeamLights.Backend {
     }
 
     @Override
-    public void show(BlockEntity lamp, BeamShape beam, boolean shadows) {
+    public void show(BlockEntity lamp, BeamShape beam, float power, boolean shadows) {
         Shown shown = this.lights.get(lamp);
         if (shown != null && !shown.handle().isValid()) {
             // Veil frees every light itself when the player leaves a world.
             this.lights.remove(lamp);
             shown = null;
         }
-        if (shown != null && shown.beam().equals(beam) && shown.shadows() == shadows) {
+        if (shown != null && shown.beam().equals(beam) && shown.power() == power && shown.shadows() == shadows) {
             return;
         }
         LightRenderHandle<AreaLightData> handle;
@@ -70,7 +70,6 @@ public final class VeilBeamBackend implements BeamLights.Backend {
             AreaLightData data = new AreaLightData();
             data.setSize(EMITTER, EMITTER);
             data.setColor(COLOUR);
-            data.setBrightness(BRIGHTNESS);
             handle = renderer.getLightRenderer().addLight(data);
         } else {
             handle = shown.handle();
@@ -88,8 +87,9 @@ public final class VeilBeamBackend implements BeamLights.Backend {
         // reaches about 32 blocks from the camera, so the light is also kept short where the beam is.
         data.setDistance(Math.min(MAX_DISTANCE, 2.0F * (float) beam.length() + DISTANCE_MARGIN));
         data.setOcclusionEnabled(shadows);
+        data.setBrightness(BRIGHTNESS * power);
         handle.markDirty();
-        this.lights.put(lamp, new Shown(handle, beam, shadows));
+        this.lights.put(lamp, new Shown(handle, beam, power, shadows));
     }
 
     @Override

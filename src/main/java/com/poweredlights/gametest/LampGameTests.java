@@ -52,6 +52,8 @@ public final class LampGameTests {
     private static final int SETTLE = 12;
     /** Long enough for the power debounce plus a rebuild. */
     private static final int POWER_SETTLE = 30;
+    /** Long enough for a lamp to follow a new voltage and rebuild its light at the new brightness. */
+    private static final int DIM_SETTLE = 50;
 
     private LampGameTests() {
     }
@@ -156,14 +158,15 @@ public final class LampGameTests {
         ModBlocks.lamps().forEach((name, block) -> {
             boolean normallyOn = name.endsWith(ModBlocks.NORMALLY_ON);
             for (boolean redstone : new boolean[] {false, true}) {
-                for (boolean energized : new boolean[] {false, true}) {
+                for (int supply : new int[] {0, 1, 8, 15}) {
                     BlockState state = block.get().defaultBlockState()
-                            .setValue(LampBlock.POWERED, redstone).setValue(LampBlock.ENERGIZED, energized);
-                    boolean beamOn = energized && (redstone != normallyOn);
-                    // Floodlights and spotlights throw all their light forwards; the others glow.
+                            .setValue(LampBlock.POWERED, redstone).setValue(LampBlock.SUPPLY, supply);
+                    boolean beamOn = supply > 0 && (redstone != normallyOn);
+                    // Floodlights and spotlights throw all their light forwards; the others glow, as
+                    // brightly as their supply allows.
                     boolean glows = beamOn && !((LampBlock) block.get()).family().aimable();
-                    helper.assertTrue(state.getLightEmission() == (glows ? 15 : 0),
-                            name + " redstone=" + redstone + " energized=" + energized + " emits "
+                    helper.assertTrue(state.getLightEmission() == (glows ? supply : 0),
+                            name + " redstone=" + redstone + " supply=" + supply + " emits "
                                     + state.getLightEmission());
                 }
             }
@@ -386,7 +389,7 @@ public final class LampGameTests {
                 .thenIdle(POWER_SETTLE)
                 .thenExecute(() -> {
                     BlockState state = helper.getBlockState(LAMP);
-                    helper.assertTrue(!state.getValue(LampBlock.ENERGIZED), "a lamp with no supply must not be energized");
+                    helper.assertTrue(state.getValue(LampBlock.SUPPLY) == 0, "a lamp with no supply must not be energized");
                     helper.assertTrue(!isLit(helper, LAMP), "a lamp with no supply must not be lit");
                     helper.assertTrue(lights(helper).isEmpty(), "a lamp with no supply must not place light blocks");
                     helper.assertTrue(state.getLightEmission(helper.getLevel(), helper.absolutePos(LAMP)) == 0,
@@ -398,7 +401,7 @@ public final class LampGameTests {
     @GameTest(template = ROOM, batch = POWER_REQUIRED, timeoutTicks = 200)
     public static void newlyPlacedLampStartsUnenergized(GameTestHelper helper) {
         BlockState placed = ModBlocks.lamp("floodlight_normally_on").get().defaultBlockState();
-        helper.assertTrue(!((LampBlock) placed.getBlock()).initialEnergized(),
+        helper.assertTrue(((LampBlock) placed.getBlock()).initialSupply() == 0,
                 "with the power requirement active a new lamp must start un-energized");
         helper.succeed();
     }
@@ -423,16 +426,82 @@ public final class LampGameTests {
                 .thenIdle(POWER_SETTLE)
                 .thenExecute(() -> {
                     BlockState state = helper.getBlockState(LAMP);
-                    helper.assertTrue(state.getValue(LampBlock.ENERGIZED), "a supplied lamp must become energized");
+                    helper.assertTrue(state.getValue(LampBlock.SUPPLY) == 1,
+                            "a lamp supplied with just over its minimum must be at its faintest, not "
+                                    + state.getValue(LampBlock.SUPPLY));
                     helper.assertTrue(isLit(helper, LAMP), "a supplied normally-on lamp must be lit");
                     helper.assertTrue(!lights(helper).isEmpty(), "a supplied lamp must place light blocks");
                     supplying[0] = false;
                 })
                 .thenIdle(POWER_SETTLE + com.poweredlights.power.PowerGate.STALE_TICKS)
                 .thenExecute(() -> {
-                    helper.assertTrue(!helper.getBlockState(LAMP).getValue(LampBlock.ENERGIZED),
+                    helper.assertTrue(helper.getBlockState(LAMP).getValue(LampBlock.SUPPLY) == 0,
                             "a lamp must go dark when its supply disappears");
                     helper.assertTrue(lights(helper).isEmpty(), "a lamp that lost its supply must remove its light");
+                })
+                .thenSucceed();
+    }
+
+    /** 100 V is where a lamp starts to light and 250 V is full, in steps of 10 V. */
+    @GameTest(template = ROOM, batch = POWER_REQUIRED, timeoutTicks = 300)
+    public static void aLampShinesAsBrightlyAsItsVoltageAllows(GameTestHelper helper) {
+        if (com.poweredlights.compat.Compat.powerGrid() || com.poweredlights.compat.Compat.cee()) {
+            // See reportedVoltageEnergizesLamp; PowerModGameTests does this with real wiring.
+            helper.succeed();
+            return;
+        }
+        helper.setBlock(LAMP, ceilingLamp("floodlight_normally_on"));
+        double[] volts = {175.0};
+        helper.onEachTick(() -> {
+            if (helper.getBlockEntity(LAMP) instanceof LampHost host) {
+                host.logic().power().report(PowerSource.POWERGRID, volts[0]);
+            }
+        });
+        helper.startSequence()
+                .thenIdle(DIM_SETTLE)
+                .thenExecute(() -> {
+                    assertBrightness(helper, 8, "175 V");
+                    volts[0] = 250.0;
+                })
+                .thenIdle(DIM_SETTLE)
+                .thenExecute(() -> {
+                    assertBrightness(helper, 15, "250 V");
+                    volts[0] = 105.0;
+                })
+                .thenIdle(DIM_SETTLE)
+                .thenExecute(() -> {
+                    assertBrightness(helper, 1, "105 V");
+                    volts[0] = 95.0;
+                })
+                .thenIdle(DIM_SETTLE)
+                .thenExecute(() -> {
+                    helper.assertTrue(helper.getBlockState(LAMP).getValue(LampBlock.SUPPLY) == 0, "95 V is too little");
+                    helper.assertTrue(lights(helper).isEmpty(), "a lamp on 95 V must be dark");
+                })
+                .thenSucceed();
+    }
+
+    /** A tube light or LED panel also glows itself, and that follows the voltage too. */
+    @GameTest(template = ROOM, batch = POWER_REQUIRED, timeoutTicks = 200)
+    public static void aGlowingLampGlowsAsBrightlyAsItsVoltageAllows(GameTestHelper helper) {
+        if (com.poweredlights.compat.Compat.powerGrid() || com.poweredlights.compat.Compat.cee()) {
+            helper.succeed();
+            return;
+        }
+        helper.setBlock(LAMP, ceilingLamp("led_panel_normally_on"));
+        helper.onEachTick(() -> {
+            if (helper.getBlockEntity(LAMP) instanceof LampHost host) {
+                host.logic().power().report(PowerSource.POWERGRID, 175.0);
+            }
+        });
+        helper.startSequence()
+                .thenIdle(DIM_SETTLE)
+                .thenExecute(() -> {
+                    BlockPos lamp = helper.absolutePos(LAMP);
+                    int glow = helper.getBlockState(LAMP).getLightEmission(helper.getLevel(), lamp);
+                    helper.assertTrue(glow == 8, "an LED panel on 175 V glows at " + glow + ", not 8");
+                    int beside = helper.getLevel().getBrightness(net.minecraft.world.level.LightLayer.BLOCK, lamp.below());
+                    helper.assertTrue(beside >= 7 && beside <= 8, "the air under it is lit at " + beside);
                 })
                 .thenSucceed();
     }
@@ -443,15 +512,15 @@ public final class LampGameTests {
         helper.startSequence()
                 .thenIdle(POWER_SETTLE)
                 .thenExecute(() -> {
-                    helper.assertTrue(!helper.getBlockState(LAMP).getValue(LampBlock.ENERGIZED),
+                    helper.assertTrue(helper.getBlockState(LAMP).getValue(LampBlock.SUPPLY) == 0,
                             "precondition: the lamp is un-energized while power is required");
                     // The same situation as loading the world after the power mod was removed.
                     PowerRequirement.forceForTests(false);
                 })
                 .thenIdle(SETTLE)
                 .thenExecute(() -> {
-                    helper.assertTrue(helper.getBlockState(LAMP).getValue(LampBlock.ENERGIZED),
-                            "with no power requirement every lamp must be energized again");
+                    helper.assertTrue(helper.getBlockState(LAMP).getValue(LampBlock.SUPPLY) == 15,
+                            "with no power requirement every lamp must be at full again");
                     helper.assertTrue(!lights(helper).isEmpty(), "and a normally-on lamp must light up");
                 })
                 .thenSucceed();
@@ -461,6 +530,18 @@ public final class LampGameTests {
 
     private static BlockState ceilingLamp(String name) {
         return ModBlocks.lamp(name).get().defaultBlockState().setValue(LampBlock.FACING, Direction.DOWN);
+    }
+
+    /** The lamp's supply level, and the level of the brightest light it has placed, are both this. */
+    private static void assertBrightness(GameTestHelper helper, int expected, String supply) {
+        int level = helper.getBlockState(LAMP).getValue(LampBlock.SUPPLY);
+        helper.assertTrue(level == expected, "a lamp on " + supply + " must be at " + expected + ", not " + level);
+        int brightest = 0;
+        for (BlockPos light : lights(helper)) {
+            brightest = Math.max(brightest, helper.getBlockState(light).getValue(com.poweredlights.block.BeamLightBlock.LEVEL));
+        }
+        helper.assertTrue(brightest == expected,
+                "the brightest light of a lamp on " + supply + " must be " + expected + ", not " + brightest);
     }
 
     private static boolean isLit(GameTestHelper helper, BlockPos pos) {

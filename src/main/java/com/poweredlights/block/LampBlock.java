@@ -6,6 +6,7 @@ import com.poweredlights.block.entity.LampHost;
 import com.poweredlights.compat.Compat;
 import com.poweredlights.power.PowerGate;
 import com.poweredlights.power.PowerRequirement;
+import com.poweredlights.power.SupplyLevel;
 import com.poweredlights.power.TerminalLayout;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -37,6 +38,7 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.DirectionProperty;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -57,7 +59,8 @@ public class LampBlock extends Block implements EntityBlock {
     /** Whether the block has a redstone signal. */
     public static final BooleanProperty POWERED = BlockStateProperties.POWERED;
     /** Whether the lamp has electricity. Always true while no power mod requires it. */
-    public static final BooleanProperty ENERGIZED = BooleanProperty.create("energized");
+    /** How bright the lamp's supply lets it be, 0 to 15. Always 15 where lamps need no electricity. */
+    public static final IntegerProperty SUPPLY = IntegerProperty.create("supply", 0, SupplyLevel.FULL);
 
     /** How far a sneak-click swings the head. */
     private static final double NUDGE_DEGREES = 15.0;
@@ -74,27 +77,28 @@ public class LampBlock extends Block implements EntityBlock {
                 .setValue(FACING, family.ceilingOnly() ? Direction.NORTH : Direction.UP)
                 .setValue(TURNED, false)
                 .setValue(POWERED, false)
-                .setValue(ENERGIZED, true));
+                .setValue(SUPPLY, SupplyLevel.FULL));
         this.shapes = getShapeForEachState(this::outline);
     }
 
     /**
      * Block properties every lamp uses.
      *
-     * @param glows whether the block itself gives off light while its beam is on. A floodlight or
-     *     spotlight does not: all of its light goes where it is pointed.
+     * @param glows whether the block itself gives off light while its beam is on, as much as its
+     *     supply allows. A floodlight or spotlight does not: all of its light goes where it is pointed.
      */
     public static Properties lampProperties(float strength, boolean normallyOn, boolean glows) {
         return BlockBehaviour.Properties.of()
                 .strength(strength)
                 .requiresCorrectToolForDrops()
                 .noOcclusion()
-                .lightLevel(state -> glows && PowerGate.lit(normallyOn, state.getValue(POWERED), state.getValue(ENERGIZED)) ? 15 : 0);
+                .lightLevel(state -> glows
+                        ? PowerGate.brightness(normallyOn, state.getValue(POWERED), state.getValue(SUPPLY)) : 0);
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(FACING, TURNED, POWERED, ENERGIZED);
+        builder.add(FACING, TURNED, POWERED, SUPPLY);
     }
 
     public LampFamily family() {
@@ -115,12 +119,17 @@ public class LampBlock extends Block implements EntityBlock {
     }
 
     public boolean isLit(BlockState state) {
-        return PowerGate.lit(this.normallyOn, state.getValue(POWERED), state.getValue(ENERGIZED));
+        return brightness(state) > 0;
     }
 
-    /** The {@code energized} value for a lamp a player has just placed. */
-    public boolean initialEnergized() {
-        return !PowerRequirement.active();
+    /** How bright the lamp is now: 0 when off, otherwise 1 to 15 as its supply allows. */
+    public int brightness(BlockState state) {
+        return PowerGate.brightness(this.normallyOn, state.getValue(POWERED), state.getValue(SUPPLY));
+    }
+
+    /** The {@code supply} value for a lamp a player has just placed. */
+    public int initialSupply() {
+        return PowerRequirement.active() ? 0 : SupplyLevel.FULL;
     }
 
     /** The lamp's body, from its family's model boxes, and its two terminals. */
@@ -150,7 +159,7 @@ public class LampBlock extends Block implements EntityBlock {
                 .setValue(FACING, facing)
                 .setValue(TURNED, turned)
                 .setValue(POWERED, context.getLevel().hasNeighborSignal(context.getClickedPos()))
-                .setValue(ENERGIZED, initialEnergized());
+                .setValue(SUPPLY, initialSupply());
     }
 
     @Override

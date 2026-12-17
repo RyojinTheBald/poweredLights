@@ -162,8 +162,9 @@ public final class LampLogic {
             this.beamState = state;
             this.beamAim = this.aim;
             this.beamBrightness = brightness;
-            this.beam = lamp.isLit(state) ? new Beam(beamDirection(state, lamp), family.range(), family.halfAngle(),
-                    brightness) : null;
+            int power = lamp.brightness(state);
+            this.beam = power > 0 ? new Beam(beamDirection(state, lamp), family.range(), family.halfAngle(),
+                    brightness.dimmed(power)) : null;
         }
         return this.beam;
     }
@@ -213,18 +214,19 @@ public final class LampLogic {
         this.casing = tag.contains(CASING_KEY, Tag.TAG_STRING) ? ResourceLocation.tryParse(tag.getString(CASING_KEY)) : null;
     }
 
-    /** Keeps the block's {@code energized} state in step with what the power sources report. */
+    /** Keeps the block's {@code supply} state in step with what the power sources report. */
     private BlockState followPower(Level level, BlockState state, LampBlock lamp) {
         if (!this.powerSynced) {
-            this.power.sync(state.getValue(LampBlock.ENERGIZED));
+            this.power.sync(state.getValue(LampBlock.SUPPLY));
             this.powerSynced = true;
         }
         LampFamily family = lamp.family();
-        boolean energized = this.power.tick(PowerRequirement.active(), source -> Config.minVolts(source, family));
-        if (energized == state.getValue(LampBlock.ENERGIZED)) {
+        int supply = this.power.tick(PowerRequirement.active(),
+                (source, volts) -> Config.supplyLevel(source, family, volts));
+        if (supply == state.getValue(LampBlock.SUPPLY)) {
             return state;
         }
-        BlockState updated = state.setValue(LampBlock.ENERGIZED, energized);
+        BlockState updated = state.setValue(LampBlock.SUPPLY, supply);
         level.setBlock(this.blockEntity.getBlockPos(), updated, Block.UPDATE_ALL);
         return updated;
     }

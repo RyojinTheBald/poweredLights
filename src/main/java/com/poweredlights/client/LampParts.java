@@ -3,7 +3,6 @@ package com.poweredlights.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.poweredlights.block.MountFrame;
 import com.poweredlights.block.entity.LampAim;
-import net.minecraft.client.renderer.LightTexture;
 import org.joml.Matrix4f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.model.GeoModel;
@@ -13,8 +12,9 @@ import software.bernie.geckolib.model.GeoModel;
  *
  * <p>Bones named {@code c_*} are the casing: their UVs address a 16x16 casing texture and they are
  * drawn in a pass of their own with whichever casing the lamp wears. Bones named {@code g_*} are
- * the glowing parts, drawn at full brightness and only while the lamp is lit. Everything else is
- * on the fittings sheet.
+ * the glowing parts, drawn only while the lamp is lit, in a pass of their own that neither the
+ * light around the lamp nor the direction a face points changes, and more strongly the brighter the
+ * lamp is. Everything else is on the fittings sheet.
  *
  * <p>A model is drawn hanging from a ceiling. The whole of it is turned to its mounting with the
  * pose stack ({@link #mount}); the bones {@code base}, {@code pan} and {@code tilt} are then set
@@ -33,19 +33,23 @@ final class LampParts {
         return bone.getName().startsWith("g_");
     }
 
+    /** The passes a lamp is drawn in; each bone belongs to one. */
+    enum Pass {
+        FITTINGS,
+        CASING,
+        GLOW;
+
+        static Pass of(GeoBone bone) {
+            return isCasing(bone) ? CASING : isGlow(bone) ? GLOW : FITTINGS;
+        }
+    }
+
     /**
-     * Whether a bone's cubes belong in the current pass, and at what light.
-     *
-     * @return the packed light to draw with, or -1 to skip the bone
+     * How strongly the glowing parts show over the unlit lamp, 0 to 1, for a brightness of 0 to 15.
+     * It rises quickly at first, as a lamp's face is plainly alight long before it lights a room.
      */
-    static int lightFor(GeoBone bone, boolean casingPass, boolean lit, int packedLight) {
-        if (isCasing(bone) != casingPass) {
-            return -1;
-        }
-        if (isGlow(bone)) {
-            return lit ? LightTexture.FULL_BRIGHT : -1;
-        }
-        return packedLight;
+    static float glow(int brightness) {
+        return brightness <= 0 ? 0.0F : (float) Math.sqrt(Math.min(brightness, 15) / 15.0);
     }
 
     /**

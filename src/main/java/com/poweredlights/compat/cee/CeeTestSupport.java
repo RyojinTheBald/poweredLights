@@ -35,6 +35,15 @@ public final class CeeTestSupport {
         }
     }
 
+    /** Joins one node of one device to one node of another with CEE copper wire. */
+    public static void wire(ServerLevel level, BlockPos from, int fromNode, BlockPos to, int toNode) {
+        var copper = CEERegistries.WIRE_TYPE.get(ResourceLocation.fromNamespaceAndPath("electroenergetics", "copper"));
+        if (copper == null) {
+            throw new IllegalStateException("CEE has no copper wire type");
+        }
+        InfrastructureSavedData.load(level).connect(new InWorldNode(fromNode, from), new InWorldNode(toNode, to), copper);
+    }
+
     /** Null if CEE sees a device with nodes 0 and 1 at the expected positions at {@code pos}. */
     public static String describeProblem(ServerLevel level, BlockPos pos, Vec3[] expectedNodes) {
         BlockState state = level.getBlockState(pos);

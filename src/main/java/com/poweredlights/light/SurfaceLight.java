@@ -23,6 +23,21 @@ public record SurfaceLight(int brightest, int dimmest, boolean byAngle) {
     public static final SurfaceLight EVERYWHERE = new SurfaceLight(15, 1, false);
 
     /**
+     * The same light from a lamp running below full power: every surface that was lit still is, less
+     * brightly.
+     *
+     * @param power how bright the lamp is, 1 to 15
+     */
+    public SurfaceLight dimmed(int power) {
+        if (power >= 15) {
+            return this;
+        }
+        int top = Math.max(1, Math.round(this.brightest * power / 15.0F));
+        int cutoff = Math.clamp(Math.round(this.dimmest * power / 15.0F), 1, top);
+        return new SurfaceLight(top, cutoff, this.byAngle);
+    }
+
+    /**
      * @param dx the position, as an offset from the lamp
      * @param surfaces which neighbours of the position are surfaces, as a sum of the side constants
      * @return the light level to place there, or 0 for none

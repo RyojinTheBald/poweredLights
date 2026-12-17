@@ -150,6 +150,13 @@ With Power Grid or Electro Energetics installed, a lamp lights only when **both*
 1. its redstone condition (a lamp needs a signal, a normally-on lamp needs none), and
 2. there is at least the minimum voltage across its two terminals.
 
+How bright it is then follows the voltage. A lamp starts to light, faintly, at its minimum voltage
+(100 V) and is at full brightness by its full voltage (250 V); in between, the brightness rises in
+fifteen equal steps, one for every 10 V. The step sets all of it together: how brightly the beam
+lights what it falls on, how much a tube light or LED panel glows, how strong the drawn beam is and
+how brightly the lamp's face shines. The face of a lit lamp is drawn as an emissive layer, the same
+in the dark as in daylight.
+
 A lamp without power is completely dark. The terminals are the two
 brass studs on the lamp's base (on the sides of a tube light's spine, under an LED panel's frame).
 Attach wires with the power mod's own wire item, one terminal to each side of your supply. With
@@ -161,15 +168,24 @@ smoothed over about half a second, so alternating current works, including slow 
 
 | Lamp | Power Grid | Electro Energetics |
 |---|---|---|
-| Floodlight | 120 Ω, lights from 100 V | 250 Ω, lights from 100 V |
-| Spotlight | 180 Ω, lights from 100 V | 400 Ω, lights from 100 V |
-| Tube light | 240 Ω, lights from 100 V | 500 Ω, lights from 100 V |
-| LED panel | 720 Ω, lights from 100 V | 1000 Ω, lights from 100 V |
+| Floodlight | 120 Ω, 100 V to 250 V | 250 Ω, 100 V to 250 V |
+| Spotlight | 180 Ω, 100 V to 250 V | 400 Ω, 100 V to 250 V |
+| Tube light | 240 Ω, 100 V to 250 V | 500 Ω, 100 V to 250 V |
+| LED panel | 720 Ω, 100 V to 250 V | 1000 Ω, 100 V to 250 V |
 
-Other options: `requirePower` (set to `false` to make lamps free again) and `debounceTicks` (how
-long the supply must stay above or below the minimum before the lamp switches; default 10).
+The two voltages are `<lamp>MinVolts` and `<lamp>FullVolts`; setting them equal gives a lamp that
+is simply on or off. Other options: `requirePower` (set to `false` to make lamps free again) and
+`debounceTicks` (how long the supply must stay above or below a brightness step before the lamp
+follows it; default 10). A lamp's current step is its `supply` block state, shown on the F3 screen
+when you look at it.
 
-There is no dimming, overheating or burn-out.
+A lamp is a load like any other: the voltage that counts is the one across its own terminals,
+which sags below what the generator is set to when the supply is weak or the wires are long. Lamps
+in series share the voltage between them. There is no overheating or burn-out.
+
+Each change of step makes a floodlight or spotlight work out its light again, the same as turning
+its head does. On a supply that never stops wandering, raise `debounceTicks` to make lamps follow
+it less eagerly.
 
 ### Versions
 
@@ -182,7 +198,7 @@ logs a single error at startup naming the mod, and lamps then work without power
 
 ```
 ./gradlew build                    # jar in build/libs, unit tests
-./gradlew runGameTestServer        # 63 in-game tests, no optional mods
+./gradlew runGameTestServer        # 67 in-game tests, no optional mods
 ./gradlew runGameTestServerPower   # the same with Create, Electro Energetics and FramedBlocks installed
 python3 -I tools/test_make_assets.py
 tools/boot_test.sh none|pg|cee|both   # real server, built jar, chosen optional mods

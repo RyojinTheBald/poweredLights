@@ -3,6 +3,7 @@ package com.poweredlights;
 import com.poweredlights.block.LampFamily;
 import com.poweredlights.light.SurfaceLight;
 import com.poweredlights.power.PowerSource;
+import com.poweredlights.power.SupplyLevel;
 import java.util.EnumMap;
 import java.util.Map;
 import net.neoforged.neoforge.common.ModConfigSpec;
@@ -27,6 +28,7 @@ public final class Config {
     private static volatile long[] testBudget;
     private static final Map<PowerSource, Map<LampFamily, ModConfigSpec.DoubleValue>> RESISTANCE = new EnumMap<>(PowerSource.class);
     private static final Map<PowerSource, Map<LampFamily, ModConfigSpec.DoubleValue>> MIN_VOLTS = new EnumMap<>(PowerSource.class);
+    private static final Map<PowerSource, Map<LampFamily, ModConfigSpec.DoubleValue>> FULL_VOLTS = new EnumMap<>(PowerSource.class);
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -35,11 +37,12 @@ public final class Config {
                 "Create: Electro Energetics is installed; without them lamps never need power.").push("power");
         REQUIRE_POWER = builder
                 .comment("If true, a lamp only lights while its two wire terminals are supplied with at least",
-                        "the minimum voltage below. If false, lamps behave as if no power mod were installed.")
+                        "the minimum voltage below, and gets brighter with the voltage up to the full voltage.",
+                        "If false, lamps behave as if no power mod were installed.")
                 .define("requirePower", true);
         DEBOUNCE_TICKS = builder
-                .comment("How many ticks a supply has to stay above (or below) the minimum before the lamp",
-                        "switches. Prevents flicker when the voltage hovers around the minimum.")
+                .comment("How many ticks a supply has to stay above (or below) a brightness step before the",
+                        "lamp follows it. Prevents flicker when the voltage hovers around a step.")
                 .defineInRange("debounceTicks", 10, 1, 200);
 
         builder.pop();
@@ -79,16 +82,16 @@ public final class Config {
 
         builder.push("power");
         section(builder, PowerSource.POWERGRID, "powergrid", "Create: Power Grid",
-                // ohms, minimum volts
-                new double[] {120.0, 100.0},   // floodlight: 120 W at 120 V
-                new double[] {180.0, 100.0},   // spotlight:   80 W
-                new double[] {240.0, 100.0},   // factory:     60 W
-                new double[] {720.0, 100.0});  // office LED:  20 W
+                // ohms, minimum volts, full volts
+                new double[] {120.0, 100.0, 250.0},   // floodlight: 120 W at 120 V
+                new double[] {180.0, 100.0, 250.0},   // spotlight:   80 W
+                new double[] {240.0, 100.0, 250.0},   // factory:     60 W
+                new double[] {720.0, 100.0, 250.0});  // office LED:  20 W
         section(builder, PowerSource.CEE, "electroenergetics", "Create: Electro Energetics",
-                new double[] {250.0, 100.0},   // floodlight: 250 W at 250 V
-                new double[] {400.0, 100.0},   // spotlight:  ~155 W
-                new double[] {500.0, 100.0},   // factory:    125 W
-                new double[] {1000.0, 100.0}); // office LED: ~60 W, the same load as CEE's own bulb
+                new double[] {250.0, 100.0, 250.0},   // floodlight: 250 W at 250 V
+                new double[] {400.0, 100.0, 250.0},   // spotlight:  ~155 W
+                new double[] {500.0, 100.0, 250.0},   // factory:    125 W
+                new double[] {1000.0, 100.0, 250.0}); // office LED: ~60 W, the same load as CEE's own bulb
         builder.pop();
 
         SPEC = builder.build();
@@ -102,6 +105,7 @@ public final class Config {
         builder.comment("Each lamp is a fixed resistor between its two terminals when wired with " + modName + ".").push(key);
         Map<LampFamily, ModConfigSpec.DoubleValue> resistance = new EnumMap<>(LampFamily.class);
         Map<LampFamily, ModConfigSpec.DoubleValue> minVolts = new EnumMap<>(LampFamily.class);
+        Map<LampFamily, ModConfigSpec.DoubleValue> fullVolts = new EnumMap<>(LampFamily.class);
         for (LampFamily family : LampFamily.values()) {
             String name = switch (family) {
                 case FLOODLIGHT -> "floodlight";
@@ -114,11 +118,16 @@ public final class Config {
                     .comment("Resistance in ohms. Lower draws more current.")
                     .defineInRange(name + "Resistance", values[0], 0.1, 1.0e9));
             minVolts.put(family, builder
-                    .comment("Minimum voltage across the terminals for the lamp to light.")
+                    .comment("Minimum voltage across the terminals for the lamp to light, at its faintest.")
                     .defineInRange(name + "MinVolts", values[1], 0.0, 1.0e9));
+            fullVolts.put(family, builder
+                    .comment("Voltage the lamp reaches full brightness by. From the minimum up to this, the",
+                            "brightness rises in 15 equal steps. At or below the minimum, the lamp does not dim.")
+                    .defineInRange(name + "FullVolts", values[2], 0.0, 1.0e9));
         }
         RESISTANCE.put(source, resistance);
         MIN_VOLTS.put(source, minVolts);
+        FULL_VOLTS.put(source, fullVolts);
         builder.pop();
     }
 
@@ -174,6 +183,15 @@ public final class Config {
 
     public static double minVolts(PowerSource source, LampFamily family) {
         return value(MIN_VOLTS.get(source).get(family));
+    }
+
+    public static double fullVolts(PowerSource source, LampFamily family) {
+        return value(FULL_VOLTS.get(source).get(family));
+    }
+
+    /** How bright this voltage from this source makes a lamp of this family, 0 to 15. */
+    public static int supplyLevel(PowerSource source, LampFamily family, double volts) {
+        return SupplyLevel.of(volts, minVolts(source, family), fullVolts(source, family));
     }
 
     /** Config values cannot be read before the file is loaded; fall back to the default until then. */

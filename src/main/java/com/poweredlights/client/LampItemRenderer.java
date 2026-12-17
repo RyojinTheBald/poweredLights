@@ -59,9 +59,9 @@ public class LampItemRenderer extends GeoItemRenderer<LampItem> {
     @Override
     public void renderCubesOfBone(PoseStack poseStack, GeoBone bone, VertexConsumer buffer, int packedLight,
             int packedOverlay, int colour) {
-        int light = LampParts.lightFor(bone, this.casingPass, false, packedLight);
-        if (light >= 0) {
-            super.renderCubesOfBone(poseStack, bone, buffer, light, packedOverlay, colour);
+        // An item is never lit, so its glowing parts are never drawn.
+        if (LampParts.Pass.of(bone) == (this.casingPass ? LampParts.Pass.CASING : LampParts.Pass.FITTINGS)) {
+            super.renderCubesOfBone(poseStack, bone, buffer, packedLight, packedOverlay, colour);
         }
     }
 

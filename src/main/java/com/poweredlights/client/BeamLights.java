@@ -26,9 +26,10 @@ public final class BeamLights {
          * Creates or moves the light of a lit lamp.
          *
          * @param beam the lamp's beam, as long as its centre line gets before something stops it
+         * @param power how much of its full brightness the lamp has, above 0 and up to 1
          * @param shadows whether blocks should shade the light, where the mod can do that
          */
-        void show(BlockEntity lamp, BeamShape beam, boolean shadows);
+        void show(BlockEntity lamp, BeamShape beam, float power, boolean shadows);
 
         /** Removes a lamp's light, if it has one. */
         void hide(BlockEntity lamp);
@@ -78,7 +79,7 @@ public final class BeamLights {
                 if (beam == null) {
                     active.hide(lamp);
                 } else {
-                    active.show(lamp, beam, ClientConfig.veilShadows());
+                    active.show(lamp, beam, LampBeams.power(lamp), ClientConfig.veilShadows());
                     shown++;
                 }
             }

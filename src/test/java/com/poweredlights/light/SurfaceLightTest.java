@@ -69,6 +69,30 @@ class SurfaceLightTest {
     }
 
     @Test
+    void aDimmedLampLightsTheSameSurfacesLessBrightly() {
+        SurfaceLight half = BY_ANGLE.dimmed(8);
+        assertEquals(new SurfaceLight(8, 2, true), half);
+        assertEquals(8, half.level(0, -5, 0, SurfaceLight.DOWN));
+        // A slanting surface that full power lights at 5 of 15 is still lit, at about a third of 8.
+        assertEquals(5, BY_ANGLE.level(14, -5, 0, SurfaceLight.DOWN));
+        assertEquals(3, half.level(14, -5, 0, SurfaceLight.DOWN));
+    }
+
+    @Test
+    void theDimmestLampStillLightsWhatItPointsAt() {
+        SurfaceLight faint = BY_ANGLE.dimmed(1);
+        assertEquals(new SurfaceLight(1, 1, true), faint);
+        assertEquals(1, faint.level(0, -5, 0, SurfaceLight.DOWN));
+    }
+
+    @Test
+    void fullPowerChangesNothing() {
+        assertEquals(BY_ANGLE, BY_ANGLE.dimmed(15));
+        assertEquals(new SurfaceLight(12, 1, false), new SurfaceLight(12, 1, false).dimmed(15));
+        assertEquals(new SurfaceLight(6, 1, false), new SurfaceLight(12, 1, false).dimmed(8));
+    }
+
+    @Test
     void aPositionWithNothingBesideItIsNeverLit() {
         assertEquals(0, BY_ANGLE.level(10, 0, 0, 0));
         assertEquals(0, new SurfaceLight(15, 4, false).level(10, 0, 0, 0));

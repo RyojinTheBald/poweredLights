@@ -1,6 +1,7 @@
 package com.poweredlights.gametest;
 
 import com.poweredlights.PoweredLights;
+import com.poweredlights.block.BeamLightBlock;
 import com.poweredlights.block.LampBlock;
 import com.poweredlights.block.LampFamily;
 import com.poweredlights.compat.Compat;
@@ -49,8 +50,17 @@ public final class PowerModGameTests {
         return TerminalLayout.terminals(LampFamily.FLOODLIGHT, Direction.DOWN, false);
     }
 
+    /** The lamp's supply level, and the light it throws straight down onto the floor, are both this. */
+    private static void assertBrightness(GameTestHelper helper, BlockPos lamp, int expected, String what) {
+        int supply = helper.getBlockState(lamp).getValue(LampBlock.SUPPLY);
+        helper.assertTrue(supply == expected, what + " must be at " + expected + ", not " + supply);
+        BlockState floor = helper.getBlockState(new BlockPos(lamp.getX(), FLOOR_BELOW_LAMP.getY(), lamp.getZ()));
+        int light = floor.is(ModBlocks.LIGHT.get()) ? floor.getValue(BeamLightBlock.LEVEL) : 0;
+        helper.assertTrue(light == expected, what + " must light the floor under it at " + expected + ", not " + light);
+    }
+
     private static void assertEnergized(GameTestHelper helper, boolean expected, String message) {
-        helper.assertTrue(helper.getBlockState(LAMP).getValue(LampBlock.ENERGIZED) == expected, message);
+        helper.assertTrue(helper.getBlockState(LAMP).getValue(LampBlock.SUPPLY) > 0 == expected, message);
         boolean lightOnFloor = helper.getBlockState(FLOOR_BELOW_LAMP).is(ModBlocks.LIGHT.get());
         helper.assertTrue(lightOnFloor == expected, message + " (light on the floor: " + lightOnFloor + ")");
     }
@@ -98,6 +108,37 @@ public final class PowerModGameTests {
     }
 
     @GameTest(template = ROOM, batch = BATCH, timeoutTicks = 400)
+    public static void powerGridLampBrightensWithItsVoltage(GameTestHelper helper) {
+        if (!Compat.powerGrid()) {
+            helper.succeed();
+            return;
+        }
+        helper.setBlock(LAMP, ceilingFloodlight());
+        helper.setBlock(SOURCE, PgTestSupport.creativeVoltageSource());
+        BlockPos lamp = helper.absolutePos(LAMP);
+        BlockPos source = helper.absolutePos(SOURCE);
+        helper.startSequence()
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    PgTestSupport.wire(helper.getLevel(), source, lamp);
+                    PgTestSupport.setSourceVolts(helper.getLevel(), source, 175.0F);
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    assertBrightness(helper, LAMP, 8, "a lamp on 175 V");
+                    PgTestSupport.setSourceVolts(helper.getLevel(), source, 250.0F);
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    assertBrightness(helper, LAMP, 15, "a lamp on 250 V");
+                    PgTestSupport.setSourceVolts(helper.getLevel(), source, 105.0F);
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> assertBrightness(helper, LAMP, 1, "a lamp on 105 V"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = ROOM, batch = BATCH, timeoutTicks = 400)
     public static void powerGridLampRunsOnSlowAlternatingCurrent(GameTestHelper helper) {
         if (!Compat.powerGrid()) {
             helper.succeed();
@@ -110,7 +151,7 @@ public final class PowerModGameTests {
         boolean[] watching = {false};
         int[] darkTicks = {0};
         helper.onEachTick(() -> {
-            if (watching[0] && !helper.getBlockState(LAMP).getValue(LampBlock.ENERGIZED)) {
+            if (watching[0] && helper.getBlockState(LAMP).getValue(LampBlock.SUPPLY) == 0) {
                 darkTicks[0]++;
             }
         });
@@ -167,6 +208,39 @@ public final class PowerModGameTests {
                 })
                 .thenIdle(SETTLE)
                 .thenExecute(() -> assertEnergized(helper, false, "removing the battery must darken the lamp"))
+                .thenSucceed();
+    }
+
+    /**
+     * Two lamps in series share the battery's 300 V by their resistance: the floodlight (250 ohms)
+     * gets about 115 V and the spotlight (400 ohms) about 185 V, so neither is at full brightness.
+     */
+    @GameTest(template = ROOM, batch = BATCH, timeoutTicks = 400)
+    public static void electroEnergeticsLampsInSeriesAreDimmerThanOneAlone(GameTestHelper helper) {
+        if (!Compat.cee()) {
+            helper.succeed();
+            return;
+        }
+        BlockPos second = LAMP.east(3);
+        helper.setBlock(LAMP, ceilingFloodlight());
+        helper.setBlock(second, ModBlocks.lamp("spotlight_normally_on").get().defaultBlockState()
+                .setValue(LampBlock.FACING, Direction.DOWN));
+        helper.setBlock(SOURCE, CeeTestSupport.creativeBattery());
+        BlockPos floodlight = helper.absolutePos(LAMP);
+        BlockPos spotlight = helper.absolutePos(second);
+        BlockPos source = helper.absolutePos(SOURCE);
+        helper.startSequence()
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    CeeTestSupport.wire(helper.getLevel(), source, 0, floodlight, 0);
+                    CeeTestSupport.wire(helper.getLevel(), floodlight, 1, spotlight, 0);
+                    CeeTestSupport.wire(helper.getLevel(), spotlight, 1, source, 1);
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    assertBrightness(helper, LAMP, 2, "a floodlight on about 115 V");
+                    assertBrightness(helper, second, 9, "a spotlight on about 185 V");
+                })
                 .thenSucceed();
     }
 }
