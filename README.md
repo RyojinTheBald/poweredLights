@@ -172,38 +172,9 @@ How a lamp is mounted is described once, in `block/MountFrame.java`; its outline
 direction and the pose of its model all come from there, and what tells the four lamps apart is the
 table in `block/LampFamily.java`.
 
-## Verified, and not
+## Known limits
 
-Verified by the tests above, in development and on real servers in all four combinations (no
-optional mods; Power Grid; Electro Energetics; both): the mod loads; lamps respond to redstone and
-glow only while lit; beams are placed and fully removed, including when the block entity goes
-first; see-through blocks pass a beam and opaque ones stop it; copycats and framed blocks follow
-the block they show (development run with Create and FramedBlocks); a lamp wired to each power
-mod's creative source lights, and goes dark when the supply drops or is removed; a lamp on Power
-Grid stays lit on slow alternating current; every terminal can be clicked from the lamp's front;
-casings are applied through the game's own right-click path.
-
-Checked by launching the client with software rendering and Create installed
-(`docs/verification/`): every lamp on floors, walls and ceilings, lit and unlit, with a turned
-base, and item icons (`lamps-overview.png`); five aimed lamps pointing their heads and drawn beams
-at the marker blocks their real beams were aimed at (`aimed-lamps.png`,
-`aimed-lamps-from-behind.png`). The casing close-ups, the tube light and the beams at night with
-Veil loaded were taken with earlier builds of the same models.
-
-Veil: on this machine's software renderer the client started with Veil 4.5.2, the integration
-loaded without errors with shadows on, and a smooth pool of light appeared where a spotlight's beam
-meets the ground (`beams-veil.png`). It has not been seen on a real GPU, with Sable's older Veil, or
-next to Sodium; whether Veil's shadows actually hold its light back behind a wall was not checked;
-and its brightness has not been tuned by eye.
-
-Not verified: Create's value box and slider board as drawn and used by hand (their logic is tested
-through the same server-side calls Create makes); applying a casing or attaching a wire by hand;
-Power Grid's conductive casing on screen (Power Grid cannot run in a development client); lamps on
-a real moving contraption; the item icon's head pose after its last adjustment; the drawn beam
-with Distant Horizons installed (when it is drawn was chosen from reading that mod's 3.4 source and
-the game's render order, not from seeing the two run together).
-
-Known limits: structures and contraptions turn a lamp's mounting with its block but not where its
+Structures and contraptions turn a lamp's mounting with its block but not where its
 head is aimed; a lamp's outline is half a pixel narrower than its hub caps, so a click on a cap goes
 past it; a player in adventure mode can change a lamp's casing and nudge its aim; a beam cut off at
 an unloaded chunk is not refreshed when that chunk loads; a change inside a beam is noticed when
