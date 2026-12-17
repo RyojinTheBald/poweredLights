@@ -2,9 +2,10 @@ package com.poweredlights.gametest;
 
 import com.poweredlights.light.BeamRules;
 import com.poweredlights.light.SightLine;
+import com.poweredlights.light.SurfaceLight;
 import com.poweredlights.registry.ModBlocks;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
@@ -21,8 +22,10 @@ public final class BruteForceBeam {
     private BruteForceBeam() {
     }
 
-    public static Set<BlockPos> lit(Level level, BlockPos lamp, Vec3 direction, int range, double halfAngle) {
-        Set<BlockPos> lit = new HashSet<>();
+    /** Every lit position and its light level. */
+    public static Map<BlockPos, Integer> lit(Level level, BlockPos lamp, Vec3 direction, int range, double halfAngle,
+            SurfaceLight rule) {
+        Map<BlockPos, Integer> lit = new HashMap<>();
         double cosHalfAngle = Math.cos(halfAngle);
         for (BlockPos pos : BlockPos.betweenClosed(lamp.offset(-range, -range, -range), lamp.offset(range, range, range))) {
             Vec3 offset = Vec3.atLowerCornerOf(pos.subtract(lamp));
@@ -30,8 +33,12 @@ public final class BruteForceBeam {
             if (distance < 1.0 || distance > range || offset.dot(direction) < cosHalfAngle * distance) {
                 continue;
             }
-            if (isFree(level, pos) && besideASurface(level, pos) && inSight(level, lamp, pos)) {
-                lit.add(pos.immutable());
+            if (!isFree(level, pos)) {
+                continue;
+            }
+            int brightness = brightness(level, pos, offset, distance, rule);
+            if (brightness > 0 && inSight(level, lamp, pos)) {
+                lit.put(pos.immutable(), brightness);
             }
         }
         return lit;
@@ -50,13 +57,27 @@ public final class BruteForceBeam {
         return level.isLoaded(pos) && !isFree(level, pos) && BeamRules.withoutFluid(level.getBlockState(pos)) != null;
     }
 
-    private static boolean besideASurface(Level level, BlockPos pos) {
+    /**
+     * Full brightness on a surface the ray from the lamp meets head on, less in proportion as it
+     * slants, taking the best of the surfaces beside the position.
+     */
+    private static int brightness(Level level, BlockPos pos, Vec3 offset, double distance, SurfaceLight rule) {
+        boolean besideASurface = false;
+        double towards = 0.0;
         for (Direction side : Direction.values()) {
             if (isSurface(level, pos.relative(side))) {
-                return true;
+                besideASurface = true;
+                towards = Math.max(towards, offset.x * side.getStepX() + offset.y * side.getStepY() + offset.z * side.getStepZ());
             }
         }
-        return false;
+        if (!besideASurface) {
+            return 0;
+        }
+        if (!rule.byAngle()) {
+            return rule.brightest();
+        }
+        int brightness = (int) Math.round(rule.brightest() * towards / distance);
+        return brightness >= rule.dimmest() ? brightness : 0;
     }
 
     private static boolean inSight(Level level, BlockPos lamp, BlockPos pos) {

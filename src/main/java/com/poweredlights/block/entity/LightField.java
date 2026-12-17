@@ -1,9 +1,11 @@
 package com.poweredlights.block.entity;
 
 import com.poweredlights.block.BeamLightBlock;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMaps;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,18 +19,23 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * The invisible light blocks one light source has placed, and who else shares them.
+ * The invisible light blocks one light source has placed, how bright it wants each, and who else
+ * shares them.
  *
- * <p>Beams overlap, so a light block can have several owners and is only removed with its last
- * one: switching one lamp off never darkens what another still lights. Ownership is kept in memory
- * per level; a lamp saves its own positions and claims them again when it loads.
+ * <p>Beams overlap, so a light block can have several owners. It shows the brightest level any of
+ * them wants and is only removed with its last one: switching one lamp off never darkens what
+ * another still lights. Ownership is kept in memory per level; a lamp saves its own positions and
+ * levels and claims them again when it loads.
  */
 public final class LightField {
     private static final String LIGHTS_KEY = "Lights";
-    /** Light position -> the positions of the sources lighting it, per level. Server thread only. */
-    private static final Map<Level, Map<BlockPos, Set<BlockPos>>> OWNERS = new WeakHashMap<>();
+    private static final String LEVELS_KEY = "Levels";
+    private static final int FULL = 15;
 
-    private final Set<BlockPos> active = new HashSet<>();
+    /** Light position -> the sources lighting it and the level each wants, per level. Server thread only. */
+    private static final Map<Level, Map<BlockPos, Object2IntMap<BlockPos>>> OWNERS = new WeakHashMap<>();
+
+    private final Object2IntOpenHashMap<BlockPos> active = new Object2IntOpenHashMap<>();
     private boolean updating;
     private boolean rebuildAsked;
     @Nullable
@@ -41,29 +48,42 @@ public final class LightField {
     }
 
     public static Set<BlockPos> ownersOf(Level level, BlockPos light) {
-        Map<BlockPos, Set<BlockPos>> owners = OWNERS.get(level);
+        Map<BlockPos, Object2IntMap<BlockPos>> owners = OWNERS.get(level);
         if (owners == null) {
             return Set.of();
         }
-        Set<BlockPos> result = owners.get(light);
-        return result == null ? Set.of() : Set.copyOf(result);
+        Object2IntMap<BlockPos> result = owners.get(light);
+        return result == null ? Set.of() : Set.copyOf(result.keySet());
     }
 
-    private static Map<BlockPos, Set<BlockPos>> owners(Level level) {
+    private static Map<BlockPos, Object2IntMap<BlockPos>> owners(Level level) {
         return OWNERS.computeIfAbsent(level, key -> new HashMap<>());
+    }
+
+    private static int brightest(Object2IntMap<BlockPos> wanted) {
+        int brightest = 0;
+        for (int level : wanted.values()) {
+            brightest = Math.max(brightest, level);
+        }
+        return brightest;
     }
 
     /** Registers the positions restored from save data as owned by {@code owner}. */
     public void reclaim(Level level, BlockPos owner) {
-        Map<BlockPos, Set<BlockPos>> owners = owners(level);
-        for (BlockPos light : this.active) {
-            owners.computeIfAbsent(light, key -> new HashSet<>()).add(owner);
+        Map<BlockPos, Object2IntMap<BlockPos>> owners = owners(level);
+        for (Object2IntMap.Entry<BlockPos> light : this.active.object2IntEntrySet()) {
+            owners.computeIfAbsent(light.getKey(), key -> new Object2IntOpenHashMap<>()).put(owner, light.getIntValue());
         }
     }
 
     /** The positions this source currently lights. */
     public Set<BlockPos> positions() {
-        return Collections.unmodifiableSet(this.active);
+        return Collections.unmodifiableSet(this.active.keySet());
+    }
+
+    /** The positions this source currently lights, each with the level it wants there. */
+    public Object2IntMap<BlockPos> levels() {
+        return Object2IntMaps.unmodifiable(this.active);
     }
 
     /** The kind of light block this source last finished placing; null before its first rebuild. */
@@ -76,35 +96,37 @@ public final class LightField {
         this.lightBlock = lightBlock;
     }
 
-    /** How many light blocks this source has placed or removed in the world; for tests. */
+    /** How many light blocks this source has placed, changed or removed in the world; for tests. */
     public int changeCount() {
         return this.changes;
     }
 
     /**
-     * Lights one position if it is free, or already lit by another source.
+     * Lights one position at {@code brightness} if it is free, or already lit by another source; the
+     * block there ends up as bright as its brightest owner wants.
      *
-     * @return true if a block was placed or replaced in the world
+     * @return true if a block was placed or changed in the world
      */
-    public boolean add(Level level, BlockPos owner, BlockPos light, Block lightBlock) {
-        Map<BlockPos, Set<BlockPos>> owners = owners(level);
+    public boolean add(Level level, BlockPos owner, BlockPos light, Block lightBlock, int brightness) {
+        Map<BlockPos, Object2IntMap<BlockPos>> owners = owners(level);
         BlockPos key = light.immutable();
         boolean changed = false;
         this.updating = true;
         try {
             BlockState state = level.getBlockState(key);
-            if (state.isAir()) {
-                level.setBlock(key, lightBlock.defaultBlockState(), Block.UPDATE_CLIENTS);
-                changed = true;
-            } else if (!(state.getBlock() instanceof BeamLightBlock)) {
+            if (!state.isAir() && !(state.getBlock() instanceof BeamLightBlock)) {
                 return false;
-            } else if (!state.is(lightBlock) && soleOwner(owners.get(key), owner)) {
-                // A light of the other brightness that is nobody else's: take it over.
-                level.setBlock(key, lightBlock.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+            Object2IntMap<BlockPos> sharedWith = owners.computeIfAbsent(key, k -> new Object2IntOpenHashMap<>());
+            sharedWith.put(owner, brightness);
+            this.active.put(key, brightness);
+            // A light of another kind that somebody else also owns is left as that kind.
+            Block kind = state.isAir() || sharedWith.size() == 1 ? lightBlock : state.getBlock();
+            BlockState wanted = BeamLightBlock.at(kind, brightest(sharedWith));
+            if (state != wanted) {
+                level.setBlock(key, wanted, Block.UPDATE_CLIENTS);
                 changed = true;
             }
-            owners.computeIfAbsent(key, k -> new HashSet<>()).add(owner);
-            this.active.add(key);
         } finally {
             this.updating = false;
         }
@@ -112,34 +134,37 @@ public final class LightField {
             this.changes++;
         }
         return changed;
-    }
-
-    private static boolean soleOwner(@Nullable Set<BlockPos> sharedWith, BlockPos owner) {
-        return sharedWith == null || sharedWith.isEmpty() || (sharedWith.size() == 1 && sharedWith.contains(owner));
     }
 
     /**
-     * Gives up one position; the light block goes if nobody else owns it.
+     * Gives up one position. The light block goes if nobody else owns it, and otherwise drops to
+     * what the brightest remaining owner wants.
      *
-     * @return true if a block was removed from the world
+     * @return true if a block was removed or changed in the world
      */
     public boolean remove(Level level, BlockPos owner, BlockPos light) {
-        Map<BlockPos, Set<BlockPos>> owners = owners(level);
+        Map<BlockPos, Object2IntMap<BlockPos>> owners = owners(level);
         boolean changed = false;
         this.updating = true;
         try {
-            Set<BlockPos> sharedWith = owners.get(light);
+            Object2IntMap<BlockPos> sharedWith = owners.get(light);
             if (sharedWith != null) {
-                sharedWith.remove(owner);
+                sharedWith.removeInt(owner);
                 if (sharedWith.isEmpty()) {
                     owners.remove(light);
+                    sharedWith = null;
                 }
             }
-            if (!owners.containsKey(light) && level.getBlockState(light).getBlock() instanceof BeamLightBlock) {
-                level.setBlock(light, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
-                changed = true;
+            BlockState state = level.getBlockState(light);
+            if (state.getBlock() instanceof BeamLightBlock) {
+                BlockState wanted = sharedWith == null ? Blocks.AIR.defaultBlockState()
+                        : BeamLightBlock.at(state.getBlock(), brightest(sharedWith));
+                if (state != wanted) {
+                    level.setBlock(light, wanted, Block.UPDATE_CLIENTS);
+                    changed = true;
+                }
             }
-            this.active.remove(light);
+            this.active.removeInt(light);
         } finally {
             this.updating = false;
         }
@@ -147,19 +172,11 @@ public final class LightField {
             this.changes++;
         }
         return changed;
-    }
-
-    /** Lights every given position at once. Rebuilds go through LightJob instead, a slice per tick. */
-    public void place(Level level, BlockPos owner, Iterable<BlockPos> positions, Block lightBlock) {
-        for (BlockPos light : positions) {
-            add(level, owner, light, lightBlock);
-        }
-        this.lightBlock = lightBlock;
     }
 
     /** Gives up every position at once; light blocks nobody else owns are removed. */
     public void removeAll(Level level, BlockPos owner) {
-        for (BlockPos light : List.copyOf(this.active)) {
+        for (BlockPos light : List.copyOf(this.active.keySet())) {
             remove(level, owner, light);
         }
         this.active.clear();
@@ -172,12 +189,12 @@ public final class LightField {
      */
     public void discardFartherThan(BlockPos owner, int range) {
         long rangeSq = (long) range * range;
-        this.active.removeIf(light -> light.distSqr(owner) > rangeSq);
+        this.active.keySet().removeIf(light -> light.distSqr(owner) > rangeSq);
     }
 
     /** Takes over the positions of the light field this one replaces at the same block position. */
     public void adopt(LightField previous) {
-        this.active.addAll(previous.active);
+        this.active.putAll(previous.active);
     }
 
     public boolean isEmpty() {
@@ -199,15 +216,27 @@ public final class LightField {
         return requested;
     }
 
-    /** The lamp's light positions, packed one to a long, under a single key. */
+    /** The lamp's light positions, packed one to a long, and beside them the level wanted at each. */
     public void save(CompoundTag tag) {
-        tag.putLongArray(LIGHTS_KEY, this.active.stream().mapToLong(BlockPos::asLong).toArray());
+        long[] positions = new long[this.active.size()];
+        byte[] levels = new byte[positions.length];
+        int next = 0;
+        for (Object2IntMap.Entry<BlockPos> light : this.active.object2IntEntrySet()) {
+            positions[next] = light.getKey().asLong();
+            levels[next++] = (byte) light.getIntValue();
+        }
+        tag.putLongArray(LIGHTS_KEY, positions);
+        tag.putByteArray(LEVELS_KEY, levels);
     }
 
     public void load(CompoundTag tag) {
         this.active.clear();
-        for (long packed : tag.getLongArray(LIGHTS_KEY)) {
-            this.active.add(BlockPos.of(packed));
+        long[] positions = tag.getLongArray(LIGHTS_KEY);
+        byte[] levels = tag.getByteArray(LEVELS_KEY);
+        for (int i = 0; i < positions.length; i++) {
+            // Positions saved without levels were all lit in full.
+            int level = levels.length == positions.length ? levels[i] : FULL;
+            this.active.put(BlockPos.of(positions[i]), Math.max(1, Math.min(FULL, level)));
         }
     }
 }

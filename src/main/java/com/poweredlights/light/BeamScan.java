@@ -1,7 +1,8 @@
 package com.poweredlights.light;
 
 import com.poweredlights.registry.ModBlocks;
-import java.util.HashSet;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
@@ -13,11 +14,12 @@ import net.minecraft.world.level.chunk.status.ChunkStatus;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Works out which positions a beam lights, a bit at a time.
+ * Works out which positions a beam lights and how brightly, a bit at a time.
  *
  * <p>A position is lit if it is free (air, or light already placed), lies inside the beam's cone,
  * has a block beside it for the light to fall on, and can be seen from the lamp: no block that
- * stops light ({@link BeamRules}) lies on the straight line between them ({@link SightLine}).
+ * stops light ({@link BeamRules}) lies on the straight line between them ({@link SightLine}). How
+ * bright it is comes from {@link SurfaceLight}.
  *
  * <p>The work is kept down in four ways:
  * <ul>
@@ -46,6 +48,7 @@ public final class BeamScan {
     private final double rangeSq;
     private final Vec3 direction;
     private final double cosHalfAngle;
+    private final SurfaceLight brightness;
 
     private final int minX;
     private final int minY;
@@ -73,17 +76,18 @@ public final class BeamScan {
     private final SightLine.Stops stopsLight = (sx, sy, sz) -> classify(sx, sy, sz, this.budget) == OPAQUE;
     private ScanBudget budget = ScanBudget.unlimited();
 
-    private final Set<BlockPos> result = new HashSet<>();
+    private final Object2IntOpenHashMap<BlockPos> result = new Object2IntOpenHashMap<>();
     private long worldReads;
     private long positionsExamined;
 
-    private BeamScan(Level level, BlockPos origin, int range, Vec3 direction, double halfAngle) {
+    private BeamScan(Level level, BlockPos origin, int range, Vec3 direction, double halfAngle, SurfaceLight brightness) {
         this.level = level;
         this.origin = origin.immutable();
         this.range = range;
         this.rangeSq = (double) range * range;
         this.direction = direction;
         this.cosHalfAngle = Math.cos(halfAngle);
+        this.brightness = brightness;
 
         this.minX = -reach(-direction.x, halfAngle);
         this.maxX = reach(direction.x, halfAngle);
@@ -102,8 +106,9 @@ public final class BeamScan {
     }
 
     /** A beam: every position within {@code halfAngle} radians of {@code direction}, out to {@code range}. */
-    public static BeamScan cone(Level level, BlockPos origin, Vec3 direction, int range, double halfAngle) {
-        return new BeamScan(level, origin, range, direction, halfAngle);
+    public static BeamScan cone(Level level, BlockPos origin, Vec3 direction, int range, double halfAngle,
+            SurfaceLight brightness) {
+        return new BeamScan(level, origin, range, direction, halfAngle, brightness);
     }
 
     /**
@@ -169,17 +174,18 @@ public final class BeamScan {
         return 15 - inZ;
     }
 
+    /** Finishes the scan in one go. Returns the lit positions; {@link #result()} has their levels. */
     public Set<BlockPos> runToCompletion() {
         advance(ScanBudget.unlimited());
-        return this.result;
+        return this.result.keySet();
     }
 
     public boolean isDone() {
         return this.done;
     }
 
-    /** Only meaningful once {@link #isDone()}. */
-    public Set<BlockPos> result() {
+    /** Each lit position and its light level. Only meaningful once {@link #isDone()}. */
+    public Object2IntMap<BlockPos> result() {
         return this.result;
     }
 
@@ -205,18 +211,24 @@ public final class BeamScan {
         int px = this.origin.getX() + dx;
         int py = this.origin.getY() + dy;
         int pz = this.origin.getZ() + dz;
-        if (classify(px, py, pz, budget) == FREE && besideASurface(px, py, pz, budget) && inSight(px, py, pz, budget)) {
-            this.result.add(new BlockPos(px, py, pz));
+        if (classify(px, py, pz, budget) != FREE) {
+            return;
+        }
+        int level = this.brightness.level(dx, dy, dz, surfacesBeside(px, py, pz, budget));
+        // The sight line is the costly question, so it is asked last.
+        if (level > 0 && inSight(px, py, pz, budget)) {
+            this.result.put(new BlockPos(px, py, pz), level);
         }
     }
 
-    private boolean besideASurface(int px, int py, int pz, ScanBudget budget) {
-        return isSurface(classify(px, py - 1, pz, budget))
-                || isSurface(classify(px, py + 1, pz, budget))
-                || isSurface(classify(px, py, pz - 1, budget))
-                || isSurface(classify(px, py, pz + 1, budget))
-                || isSurface(classify(px - 1, py, pz, budget))
-                || isSurface(classify(px + 1, py, pz, budget));
+    /** Which of the six neighbours are surfaces, as a sum of {@link SurfaceLight}'s side constants. */
+    private int surfacesBeside(int px, int py, int pz, ScanBudget budget) {
+        return (isSurface(classify(px, py - 1, pz, budget)) ? SurfaceLight.DOWN : 0)
+                | (isSurface(classify(px, py + 1, pz, budget)) ? SurfaceLight.UP : 0)
+                | (isSurface(classify(px, py, pz - 1, budget)) ? SurfaceLight.NORTH : 0)
+                | (isSurface(classify(px, py, pz + 1, budget)) ? SurfaceLight.SOUTH : 0)
+                | (isSurface(classify(px - 1, py, pz, budget)) ? SurfaceLight.WEST : 0)
+                | (isSurface(classify(px + 1, py, pz, budget)) ? SurfaceLight.EAST : 0);
     }
 
     private static boolean isSurface(int kind) {

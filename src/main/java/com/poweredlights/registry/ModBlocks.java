@@ -20,7 +20,7 @@ public final class ModBlocks {
 
     /** The invisible light a lamp puts where its beam lands. */
     public static final DeferredBlock<Block> LIGHT = BLOCKS.register("beam_light",
-            () -> new BeamLightBlock(BeamLightBlock.lightProperties(15)));
+            () -> new BeamLightBlock(BeamLightBlock.lightProperties()));
 
     /** Registry path to block, in creative-tab order: each lamp, then its normally-on twin. */
     private static final Map<String, DeferredBlock<Block>> LAMPS = new LinkedHashMap<>();
@@ -32,7 +32,7 @@ public final class ModBlocks {
                 String path = family.id() + (normallyOn ? NORMALLY_ON : "");
                 // Compat decides the block class, so the registry name is the same whichever mods are installed.
                 LAMPS.put(path, BLOCKS.register(path,
-                        () -> Compat.lampBlock(family, LampBlock.lampProperties(strength, normallyOn), normallyOn)));
+                        () -> Compat.lampBlock(family, LampBlock.lampProperties(strength, normallyOn, !family.aimable()), normallyOn)));
             }
         }
     }

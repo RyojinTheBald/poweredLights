@@ -342,7 +342,8 @@ public final class RebuildGameTests {
         BlockPos origin = helper.absolutePos(LAMP);
         BlockPos corner = helper.absolutePos(BlockPos.ZERO);
         Set<BlockPos> expected = new HashSet<>();
-        for (BlockPos light : BeamScan.cone(helper.getLevel(), origin, direction, 48, Math.toRadians(45.0)).runToCompletion()) {
+        for (BlockPos light : BeamScan.cone(helper.getLevel(), origin, direction, 48, Math.toRadians(45.0),
+                com.poweredlights.Config.surfaceLight(lamp.family())).runToCompletion()) {
             expected.add(light.subtract(corner));
         }
         return expected;

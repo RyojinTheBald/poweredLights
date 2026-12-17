@@ -7,6 +7,7 @@ import com.poweredlights.block.MountFrame;
 import com.poweredlights.light.BeamScan;
 import com.poweredlights.light.LampSightings;
 import com.poweredlights.light.LightDriver;
+import com.poweredlights.light.SurfaceLight;
 import com.poweredlights.power.PowerGate;
 import com.poweredlights.power.PowerRequirement;
 import com.poweredlights.registry.ModBlocks;
@@ -48,6 +49,8 @@ public final class LampLogic {
     private LampAim beamAim;
     @Nullable
     private Beam beam;
+    @Nullable
+    private SurfaceLight beamBrightness;
     private boolean powerSynced;
     private boolean lightsReclaimed;
     private int ticksSinceLoad;
@@ -129,24 +132,28 @@ public final class LampLogic {
         }
         Beam beam = beamFor(state, lamp);
         if (this.driver.tick(level, pos, beam, Config.aimSettleTicks(),
-                () -> BeamScan.cone(level, pos, beam.direction(), beam.range(), beam.halfAngle()),
+                () -> BeamScan.cone(level, pos, beam.direction(), beam.range(), beam.halfAngle(), beam.brightness()),
                 ModBlocks.LIGHT.get())) {
             this.blockEntity.setChanged();
         }
     }
 
     /** What a lit lamp wants to light; two equal beams light the same positions. */
-    private record Beam(Vec3 direction, int range, double halfAngle) {
+    private record Beam(Vec3 direction, int range, double halfAngle, SurfaceLight brightness) {
     }
 
-    /** The beam for a state and the current aim, worked out once and kept until either changes. */
+    /** The beam for a state, the current aim and the config, worked out once and kept until one changes. */
     @Nullable
     private Beam beamFor(BlockState state, LampBlock lamp) {
-        if (state != this.beamState || !this.aim.equals(this.beamAim)) {
-            LampFamily family = lamp.family();
+        LampFamily family = lamp.family();
+        // Asked every time: the config can change while the game runs.
+        SurfaceLight brightness = Config.surfaceLight(family);
+        if (state != this.beamState || !this.aim.equals(this.beamAim) || !brightness.equals(this.beamBrightness)) {
             this.beamState = state;
             this.beamAim = this.aim;
-            this.beam = lamp.isLit(state) ? new Beam(beamDirection(state, lamp), family.range(), family.halfAngle()) : null;
+            this.beamBrightness = brightness;
+            this.beam = lamp.isLit(state) ? new Beam(beamDirection(state, lamp), family.range(), family.halfAngle(),
+                    brightness) : null;
         }
         return this.beam;
     }

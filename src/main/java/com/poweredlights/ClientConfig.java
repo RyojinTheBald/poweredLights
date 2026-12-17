@@ -19,7 +19,7 @@ public final class ClientConfig {
                 "what is lit is decided by the server and is the same with the beam switched off.").push("beam");
         BEAM_ENABLED = builder.comment("Draw the beam.").define("enabled", true);
         BEAM_OPACITY = builder.comment("How strong the beam is at the lens; it fades to nothing at its far end.")
-                .defineInRange("opacity", 0.15, 0.0, 1.0);
+                .defineInRange("opacity", 0.08, 0.0, 1.0);
         SPOTLIGHT_LENGTH = builder.comment("How far a spotlight's beam is drawn, in blocks.")
                 .defineInRange("spotlightLength", 16.0, 1.0, 48.0);
         FLOODLIGHT_LENGTH = builder.comment("How far a floodlight's beam is drawn, in blocks.")

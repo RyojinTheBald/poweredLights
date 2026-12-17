@@ -1,16 +1,18 @@
 package com.poweredlights.light;
 
 import com.poweredlights.block.entity.LightField;
+import it.unimi.dsi.fastutil.objects.Object2IntMap;
+import it.unimi.dsi.fastutil.objects.Object2IntMaps;
+import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.util.ArrayDeque;
-import java.util.Set;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 
 /**
- * One rebuild of a light source's light: work out the new set of positions, then turn the old set
- * into it by removing and adding only what differs. Both halves stop when the tick's
+ * One rebuild of a light source's light: work out the new positions and their levels, then turn
+ * the old ones into them by removing, adding and changing only what differs. Both halves stop when the tick's
  * {@link ScanBudget} runs out and resume on the next call.
  */
 public final class LightJob {
@@ -22,6 +24,7 @@ public final class LightJob {
     private ArrayDeque<BlockPos> removals;
     @Nullable
     private ArrayDeque<BlockPos> additions;
+    private Object2IntMap<BlockPos> target = Object2IntMaps.emptyMap();
 
     private LightJob(@Nullable BeamScan scan, Block lightBlock, boolean keepPositions) {
         this.scan = scan;
@@ -50,18 +53,18 @@ public final class LightJob {
             if (this.scan != null && !this.scan.advance(budget)) {
                 return false;
             }
-            Set<BlockPos> target = this.scan != null ? this.scan.result()
-                    : this.keepPositions ? Set.copyOf(field.positions()) : Set.<BlockPos>of();
+            this.target = this.scan != null ? this.scan.result()
+                    : this.keepPositions ? new Object2IntOpenHashMap<>(field.levels()) : Object2IntMaps.emptyMap();
             this.removals = new ArrayDeque<>();
             for (BlockPos current : field.positions()) {
-                if (!target.contains(current)) {
+                if (!this.target.containsKey(current)) {
                     this.removals.add(current);
                 }
             }
             // Every wanted position, not only the new ones: a light block destroyed from outside (an
             // explosion, a piston) is still on the source's books and has to be put back. Adding to
-            // a position that is already lit costs a look and changes nothing.
-            this.additions = new ArrayDeque<>(target);
+            // a position that is already lit as wanted costs a look and changes nothing.
+            this.additions = new ArrayDeque<>(this.target.keySet());
             if (field.lightBlock() != this.lightBlock) {
                 // Changing brightness: until this job completes the field is a mixture, so a job
                 // dropped half-way must be seen as unfinished by whatever comes next.
@@ -80,7 +83,8 @@ public final class LightJob {
             if (!budget.hasChanges()) {
                 return false;
             }
-            if (field.add(level, owner, this.additions.poll(), this.lightBlock)) {
+            BlockPos light = this.additions.poll();
+            if (field.add(level, owner, light, this.lightBlock, this.target.getInt(light))) {
                 budget.useChange();
             }
         }

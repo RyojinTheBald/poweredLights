@@ -3,9 +3,10 @@ package com.poweredlights.gametest;
 import com.poweredlights.PoweredLights;
 import com.poweredlights.light.BeamScan;
 import com.poweredlights.light.ScanBudget;
+import com.poweredlights.light.SurfaceLight;
 import com.poweredlights.registry.ModBlocks;
-import java.util.HashSet;
-import java.util.Set;
+import java.util.HashMap;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.minecraft.world.phys.BlockHitResult;
@@ -44,6 +45,8 @@ public final class BeamGameTests {
             new Vec3(0.2, 0.5, -0.8).normalize(), new Vec3(-0.05, -0.99, 0.02).normalize(),
     };
     private static final double[] HALF_ANGLES = {Math.toRadians(15.0), Math.toRadians(45.0), Math.toRadians(75.0)};
+    private static final SurfaceLight[] RULES = {SurfaceLight.EVERYWHERE, new SurfaceLight(15, 4, true),
+            new SurfaceLight(11, 1, true)};
 
     private BeamGameTests() {
     }
@@ -69,12 +72,16 @@ public final class BeamGameTests {
         for (int range : new int[] {48, 20}) {
             for (double halfAngle : HALF_ANGLES) {
                 for (Vec3 direction : DIRECTIONS) {
-                    Set<BlockPos> expected = BruteForceBeam.lit(level, origin, direction, range, halfAngle);
-                    Set<BlockPos> actual = BeamScan.cone(level, origin, direction, range, halfAngle).runToCompletion();
-                    helper.assertTrue(expected.equals(actual), "range " + range + ", half-angle "
-                            + Math.round(Math.toDegrees(halfAngle)) + ", direction " + direction + ": missing "
-                            + difference(expected, actual) + ", extra " + difference(actual, expected));
-                    compared += expected.size();
+                    for (SurfaceLight rule : RULES) {
+                        Map<BlockPos, Integer> expected = BruteForceBeam.lit(level, origin, direction, range, halfAngle, rule);
+                        BeamScan scan = BeamScan.cone(level, origin, direction, range, halfAngle, rule);
+                        scan.runToCompletion();
+                        Map<BlockPos, Integer> actual = new HashMap<>(scan.result());
+                        helper.assertTrue(expected.equals(actual), "range " + range + ", half-angle "
+                                + Math.round(Math.toDegrees(halfAngle)) + ", direction " + direction + ", " + rule
+                                + ": missing " + difference(expected, actual) + ", extra " + difference(actual, expected));
+                        compared += expected.size();
+                    }
                 }
             }
         }
@@ -102,7 +109,7 @@ public final class BeamGameTests {
                         helper.setBlock(new BlockPos(4, y, z), wall);
                     }
                 }
-                boolean lit = BeamScan.cone(level, source, towardsBeyond, 9, Math.toRadians(10.0))
+                boolean lit = BeamScan.cone(level, source, towardsBeyond, 9, Math.toRadians(10.0), SurfaceLight.EVERYWHERE)
                         .runToCompletion().contains(beyond);
                 helper.assertTrue(lit == expectLight, "a wall of " + wall.getName().getString() + " must "
                         + (expectLight ? "let the beam through" : "stop the beam"));
@@ -132,7 +139,7 @@ public final class BeamGameTests {
         BlockPos source = helper.absolutePos(BEAM_SOURCE);
         BlockPos beyond = helper.absolutePos(BEYOND);
         Vec3 towardsBeyond = Vec3.atLowerCornerOf(beyond.subtract(source)).normalize();
-        return BeamScan.cone(helper.getLevel(), source, towardsBeyond, 9, Math.toRadians(3.0))
+        return BeamScan.cone(helper.getLevel(), source, towardsBeyond, 9, Math.toRadians(3.0), SurfaceLight.EVERYWHERE)
                 .runToCompletion().contains(beyond);
     }
 
@@ -198,16 +205,17 @@ public final class BeamGameTests {
         BlockPos origin = helper.absolutePos(SOURCE);
         Vec3 direction = new Vec3(0.3, -0.9, 0.2).normalize();
         double halfAngle = Math.toRadians(45.0);
-        Set<BlockPos> expected = BruteForceBeam.lit(level, origin, direction, 48, halfAngle);
+        SurfaceLight rule = new SurfaceLight(15, 4, true);
+        Map<BlockPos, Integer> expected = BruteForceBeam.lit(level, origin, direction, 48, halfAngle, rule);
 
-        BeamScan scan = BeamScan.cone(level, origin, direction, 48, halfAngle);
+        BeamScan scan = BeamScan.cone(level, origin, direction, 48, halfAngle, rule);
         int steps = 0;
         while (!scan.advance(ScanBudget.of(500, 0))) {
             steps++;
             helper.assertTrue(steps < 100_000, "the scan never finished");
         }
         helper.assertTrue(steps > 10, "a 500-read budget should need many steps, needed " + steps);
-        helper.assertTrue(expected.equals(scan.result()), "a scan done in steps must give the same answer");
+        helper.assertTrue(expected.equals(new HashMap<>(scan.result())), "a scan done in steps must give the same answer");
         helper.succeed();
     }
 
@@ -219,13 +227,14 @@ public final class BeamGameTests {
         Vec3 direction = new Vec3(0.6, -0.5, 0.6).normalize();
         for (double halfAngle : HALF_ANGLES) {
             long startReference = System.nanoTime();
-            Set<BlockPos> expected = BruteForceBeam.lit(level, origin, direction, 48, halfAngle);
+            Map<BlockPos, Integer> expected = BruteForceBeam.lit(level, origin, direction, 48, halfAngle, SurfaceLight.EVERYWHERE);
             long referenceNanos = System.nanoTime() - startReference;
 
-            BeamScan scan = BeamScan.cone(level, origin, direction, 48, halfAngle);
+            BeamScan scan = BeamScan.cone(level, origin, direction, 48, halfAngle, SurfaceLight.EVERYWHERE);
             long startScan = System.nanoTime();
-            Set<BlockPos> actual = scan.runToCompletion();
+            scan.runToCompletion();
             long scanNanos = System.nanoTime() - startScan;
+            Map<BlockPos, Integer> actual = new HashMap<>(scan.result());
 
             helper.assertTrue(expected.equals(actual), "open-ground beam differs at half-angle " + Math.toDegrees(halfAngle));
             helper.assertTrue(scan.worldReads() <= 2 * scan.positionsExamined() + 1000,
@@ -239,9 +248,10 @@ public final class BeamGameTests {
         helper.succeed();
     }
 
-    private static Set<BlockPos> difference(Set<BlockPos> a, Set<BlockPos> b) {
-        Set<BlockPos> result = new HashSet<>(a);
-        result.removeAll(b);
+    /** What is in {@code a} and not, or not at the same level, in {@code b}. */
+    private static Map<BlockPos, Integer> difference(Map<BlockPos, Integer> a, Map<BlockPos, Integer> b) {
+        Map<BlockPos, Integer> result = new HashMap<>(a);
+        result.entrySet().removeAll(b.entrySet());
         return result;
     }
 }

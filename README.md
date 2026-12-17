@@ -70,6 +70,21 @@ blocks that touch only at an edge.
 - A FramedBlocks block is judged by its camo in the same way (the mod reports this itself). A
   double block lets the beam through only if both halves do.
 
+## How bright
+
+Floodlights and spotlights light a surface by how squarely the beam meets it: level 15 where it
+hits head on, less the more it slants, and nothing where the beam only runs along a surface or on
+the far side of a block. A spotlight aimed down a corridor lights the wall at the end, not the
+floor on the way there. Tube lights and LED panels light every surface they see at level 15.
+
+What lands on a surface is ordinary block light, so it spreads from there, one level less per
+block. Where beams overlap the brighter one counts. A floodlight or spotlight gives off no light
+of its own; a tube light or LED panel glows while it is on.
+
+Config, section `light`: `angleFalloff` (true; false lights every surface in the beam in full),
+`maxLevel` (15; lower shrinks the glow around lit surfaces and dims them with it), `minLevel` (4;
+places a beam would light below this are left dark).
+
 ## The visible beam
 
 Lit floodlights and spotlights draw a faint cone along their beam, cut short at the first block
@@ -119,7 +134,7 @@ With Power Grid or Electro Energetics installed, a lamp lights only when **both*
 1. its redstone condition (a lamp needs a signal, a normally-on lamp needs none), and
 2. there is at least the minimum voltage across its two terminals.
 
-A lamp without power is completely dark: no beam and no glow of its own. The terminals are the two
+A lamp without power is completely dark. The terminals are the two
 brass studs on the lamp's base (on the sides of a tube light's spine, under an LED panel's frame).
 Attach wires with the power mod's own wire item, one terminal to each side of your supply. With
 both mods installed a lamp can be wired with either.
@@ -151,7 +166,7 @@ logs a single error at startup naming the mod, and lamps then work without power
 
 ```
 ./gradlew build                    # jar in build/libs, unit tests
-./gradlew runGameTestServer        # 52 in-game tests, no optional mods
+./gradlew runGameTestServer        # 57 in-game tests, no optional mods
 ./gradlew runGameTestServerPower   # the same with Create, Electro Energetics and FramedBlocks installed
 python3 -I tools/test_make_assets.py
 tools/boot_test.sh none|pg|cee|both   # real server, built jar, chosen optional mods

@@ -11,6 +11,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.StateDefinition;
+import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
@@ -18,17 +20,31 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** The invisible, intangible light source lamps scatter over the surfaces they illuminate. */
 public class BeamLightBlock extends Block {
+    /** How much light the block gives off. */
+    public static final IntegerProperty LEVEL = IntegerProperty.create("level", 1, 15);
+
     public BeamLightBlock(Properties properties) {
         super(properties);
+        registerDefaultState(this.stateDefinition.any().setValue(LEVEL, 15));
     }
 
-    public static Properties lightProperties(int lightLevel) {
+    /** The state of a light block giving off {@code level}. */
+    public static BlockState at(Block lightBlock, int level) {
+        return lightBlock.defaultBlockState().setValue(LEVEL, level);
+    }
+
+    @Override
+    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
+        builder.add(LEVEL);
+    }
+
+    public static Properties lightProperties() {
         return BlockBehaviour.Properties.of()
                 .noCollission()
                 .noOcclusion()
                 .replaceable()
                 .noLootTable()
-                .lightLevel(state -> lightLevel)
+                .lightLevel(state -> state.getValue(LEVEL))
                 .instabreak()
                 // Without this a piston treats the invisible block as solid cargo.
                 .pushReaction(PushReaction.DESTROY);

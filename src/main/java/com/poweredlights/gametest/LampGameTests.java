@@ -147,7 +147,10 @@ public final class LampGameTests {
                 .thenSucceed();
     }
 
-    /** The lamp block itself glows only while its beam is on: electricity alone is not enough. */
+    /**
+     * A tube light or LED panel glows itself, but only while its beam is on: electricity alone is not
+     * enough. A floodlight or spotlight never does.
+     */
     @GameTest(template = ROOM, batch = UNPOWERED)
     public static void aLampOnlyGlowsWhileItsBeamIsOn(GameTestHelper helper) {
         ModBlocks.lamps().forEach((name, block) -> {
@@ -157,7 +160,9 @@ public final class LampGameTests {
                     BlockState state = block.get().defaultBlockState()
                             .setValue(LampBlock.POWERED, redstone).setValue(LampBlock.ENERGIZED, energized);
                     boolean beamOn = energized && (redstone != normallyOn);
-                    helper.assertTrue(state.getLightEmission() == (beamOn ? 15 : 0),
+                    // Floodlights and spotlights throw all their light forwards; the others glow.
+                    boolean glows = beamOn && !((LampBlock) block.get()).family().aimable();
+                    helper.assertTrue(state.getLightEmission() == (glows ? 15 : 0),
                             name + " redstone=" + redstone + " energized=" + energized + " emits "
                                     + state.getLightEmission());
                 }
@@ -421,8 +426,6 @@ public final class LampGameTests {
                     helper.assertTrue(state.getValue(LampBlock.ENERGIZED), "a supplied lamp must become energized");
                     helper.assertTrue(isLit(helper, LAMP), "a supplied normally-on lamp must be lit");
                     helper.assertTrue(!lights(helper).isEmpty(), "a supplied lamp must place light blocks");
-                    helper.assertTrue(state.getLightEmission(helper.getLevel(), helper.absolutePos(LAMP)) == 15,
-                            "a supplied lamp glows at 15");
                     supplying[0] = false;
                 })
                 .thenIdle(POWER_SETTLE + com.poweredlights.power.PowerGate.STALE_TICKS)

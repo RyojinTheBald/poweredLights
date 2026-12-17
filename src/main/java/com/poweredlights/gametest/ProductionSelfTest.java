@@ -47,7 +47,8 @@ public final class ProductionSelfTest {
             return;
         }
         for (Class<?> tests : new Class<?>[] {LampGameTests.class, PowerModGameTests.class,
-                BeamGameTests.class, RebuildGameTests.class, AimGameTests.class, CasingGameTests.class}) {
+                BeamGameTests.class, RebuildGameTests.class, AimGameTests.class, CasingGameTests.class,
+                SurfaceLightGameTests.class}) {
             for (Method method : tests.getDeclaredMethods()) {
                 GameTestRegistry.register(method, Set.of(PoweredLights.MOD_ID));
             }

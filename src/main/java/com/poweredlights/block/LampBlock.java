@@ -78,13 +78,18 @@ public class LampBlock extends Block implements EntityBlock {
         this.shapes = getShapeForEachState(this::outline);
     }
 
-    /** Block properties every lamp uses. The block glows only while its beam is on. */
-    public static Properties lampProperties(float strength, boolean normallyOn) {
+    /**
+     * Block properties every lamp uses.
+     *
+     * @param glows whether the block itself gives off light while its beam is on. A floodlight or
+     *     spotlight does not: all of its light goes where it is pointed.
+     */
+    public static Properties lampProperties(float strength, boolean normallyOn, boolean glows) {
         return BlockBehaviour.Properties.of()
                 .strength(strength)
                 .requiresCorrectToolForDrops()
                 .noOcclusion()
-                .lightLevel(state -> PowerGate.lit(normallyOn, state.getValue(POWERED), state.getValue(ENERGIZED)) ? 15 : 0);
+                .lightLevel(state -> glows && PowerGate.lit(normallyOn, state.getValue(POWERED), state.getValue(ENERGIZED)) ? 15 : 0);
     }
 
     @Override

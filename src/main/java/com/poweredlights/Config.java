@@ -1,6 +1,7 @@
 package com.poweredlights;
 
 import com.poweredlights.block.LampFamily;
+import com.poweredlights.light.SurfaceLight;
 import com.poweredlights.power.PowerSource;
 import java.util.EnumMap;
 import java.util.Map;
@@ -16,6 +17,9 @@ public final class Config {
     private static final ModConfigSpec.IntValue MAX_CHANGES;
     private static final ModConfigSpec.IntValue REBUILD_COOLDOWN;
     private static final ModConfigSpec.IntValue AIM_SETTLE;
+    private static final ModConfigSpec.BooleanValue ANGLE_FALLOFF;
+    private static final ModConfigSpec.IntValue MAX_LEVEL;
+    private static final ModConfigSpec.IntValue MIN_LEVEL;
     /** Game tests run without a budget unless a test sets one, so their timing does not depend on each other. */
     private static final boolean UNDER_TEST = net.neoforged.neoforge.gametest.GameTestHooks.isGametestEnabled()
             || Boolean.getBoolean("poweredlights.selftest");
@@ -55,6 +59,22 @@ public final class Config {
         AIM_SETTLE = builder
                 .comment("Ticks a lamp's aim must stay unchanged before its beam is rebuilt.")
                 .defineInRange("aimSettleTicks", 10, 0, 200);
+        builder.pop();
+
+        builder.comment("How brightly a lamp lights what its beam falls on.").push("light");
+        ANGLE_FALLOFF = builder
+                .comment("Floodlights and spotlights light a surface by how squarely the beam meets it: in full where",
+                        "it hits head on, less the more it slants, and not at all where it only runs along the",
+                        "surface. When false, every surface in the beam is lit in full.",
+                        "Tube lights and LED panels always light every surface in full.")
+                .define("angleFalloff", true);
+        MAX_LEVEL = builder
+                .comment("Light level of a surface lit in full. Lit surfaces glow into the space around them, one",
+                        "level less per block; a lower value shrinks that glow and dims the surface with it.")
+                .defineInRange("maxLevel", 15, 1, 15);
+        MIN_LEVEL = builder
+                .comment("With angleFalloff, places a beam would light below this level are left dark.")
+                .defineInRange("minLevel", 4, 1, 15);
         builder.pop();
 
         builder.push("power");
@@ -132,6 +152,15 @@ public final class Config {
 
     public static int aimSettleTicks() {
         return value(AIM_SETTLE);
+    }
+
+    /** How brightly a lamp of this family lights the surfaces in its beam. */
+    public static SurfaceLight surfaceLight(LampFamily family) {
+        int brightest = value(MAX_LEVEL);
+        if (family.aimable() && value(ANGLE_FALLOFF)) {
+            return new SurfaceLight(brightest, Math.min(brightest, value(MIN_LEVEL)), true);
+        }
+        return new SurfaceLight(brightest, 1, false);
     }
 
     /** Game tests only: sets the per-tick budget, or restores the test default (unlimited) with null. */
