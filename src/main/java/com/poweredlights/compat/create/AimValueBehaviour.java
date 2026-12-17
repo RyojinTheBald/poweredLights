@@ -7,6 +7,7 @@ import com.poweredlights.block.LampBlock;
 import com.poweredlights.block.LampCasings;
 import com.poweredlights.block.entity.AimPicker;
 import com.poweredlights.block.entity.LampAim;
+import com.poweredlights.client.AimClient;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueBoxTransform;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsBoard;
 import com.simibubi.create.foundation.blockEntity.behaviour.ValueSettingsFormatter;
@@ -30,18 +31,20 @@ import net.neoforged.neoforge.common.util.FakePlayer;
  * The aiming interface, in Create's own idiom: a value box on the front of the lamp.
  *
  * <ul>
- *   <li>Hold right-click on it for Create's value board. Dragging along <em>Pan left / Pan right</em>
- *       or <em>Tilt up / Tilt down</em> sets that angle and leaves the other alone; choosing
- *       <em>Aim at block…</em> starts target picking.</li>
- *   <li>Tap it to start target picking directly.</li>
+ *   <li>Hold right-click on it, as for any of Create's value boxes, for the aiming screen
+ *       ({@link AimScreen}), which is shown in place of Create's value board.</li>
+ *   <li>Tap it to start choosing a block to aim at.</li>
  * </ul>
+ *
+ * <p>Create's own board is still described here (<em>Pan left / Pan right / Tilt up / Tilt
+ * down</em>, each setting that angle and leaving the other alone): Create's clipboard copies a
+ * lamp's setting through it.
  */
 public class AimValueBehaviour extends ScrollValueBehaviour {
     public static final int ROW_PAN_LEFT = 0;
     public static final int ROW_PAN_RIGHT = 1;
     public static final int ROW_TILT_UP = 2;
     public static final int ROW_TILT_DOWN = 3;
-    public static final int ROW_TARGET = 4;
 
     private final CreateLampBlockEntity lamp;
 
@@ -57,20 +60,21 @@ public class AimValueBehaviour extends ScrollValueBehaviour {
 
     @Override
     public ValueSettingsBoard createBoard(Player player, BlockHitResult hitResult) {
+        if (player.level().isClientSide()) {
+            // Create asks for the board when it is about to show it.
+            AimClient.boardRequested(this.lamp.getBlockPos());
+        }
         return new ValueSettingsBoard(this.label, 180, 45,
-                List.of(text("pan_left"), text("pan_right"), text("tilt_up"), text("tilt_down"), text("target")),
+                List.of(text("pan_left"), text("pan_right"), text("tilt_up"), text("tilt_down")),
                 new ValueSettingsFormatter(AimValueBehaviour::describe));
     }
 
     private static MutableComponent describe(ValueSettings settings) {
-        if (settings.row() == ROW_TARGET) {
-            return text("target");
-        }
         int degrees = settings.row() >= ROW_TILT_UP ? Math.min(90, settings.value()) : settings.value();
         return Component.literal(degrees + "°");
     }
 
-    /** Server side: the player let go of the board on this row and value. */
+    /** Server side: a row and value of Create's board, pasted from a clipboard. */
     @Override
     public void setValueSettings(Player player, ValueSettings settings, boolean ctrlDown) {
         LampAim aim = this.lamp.logic().aim();
@@ -79,7 +83,6 @@ public class AimValueBehaviour extends ScrollValueBehaviour {
             case ROW_PAN_RIGHT -> this.lamp.logic().setAim(aim.withPan(settings.value()));
             case ROW_TILT_UP -> this.lamp.logic().setAim(aim.withTilt(settings.value()));
             case ROW_TILT_DOWN -> this.lamp.logic().setAim(aim.withTilt(-settings.value()));
-            case ROW_TARGET -> beginPicking(player);
             default -> {
                 return;
             }
@@ -87,7 +90,7 @@ public class AimValueBehaviour extends ScrollValueBehaviour {
         playFeedbackSound(this);
     }
 
-    /** What the board shows as the current setting when it opens: pan if the lamp is panned, otherwise tilt. */
+    /** The lamp's setting in the terms of Create's board: pan if the lamp is panned, otherwise tilt. */
     @Override
     public ValueSettings getValueSettings() {
         LampAim aim = this.lamp.logic().aim();
@@ -97,19 +100,18 @@ public class AimValueBehaviour extends ScrollValueBehaviour {
         return new ValueSettings(aim.tilt() < 0 ? ROW_TILT_DOWN : ROW_TILT_UP, Math.abs(aim.tilt()));
     }
 
-    /** A tap on the value box rather than a hold. */
+    /** A tap on the value box rather than a hold. Create calls this on both sides. */
     @Override
     public void onShortInteract(Player player, InteractionHand hand, Direction side, BlockHitResult hitResult) {
         // Create sends every use by a fake player (a deployer, say) here, and a deployer acts under
         // its owner's identity: without this check it would put its owner into pick mode.
-        if (!(player instanceof FakePlayer)) {
-            beginPicking(player);
+        if (player instanceof FakePlayer) {
+            return;
         }
-    }
-
-    private void beginPicking(Player player) {
         if (player instanceof ServerPlayer serverPlayer) {
             AimPicker.begin(serverPlayer, this.lamp.getBlockPos());
+        } else if (player.level().isClientSide()) {
+            AimClient.startPicking(this.lamp.getBlockPos());
         }
     }
 

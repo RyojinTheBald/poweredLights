@@ -27,9 +27,15 @@ Floodlights and spotlights point anywhere in front of their mounting surface: pa
 on a floor or ceiling, and pan carries that lean round. A lamp placed on a floor or ceiling starts
 turned so that tilting leans it the way you were looking.
 
-- **With Create:** hold right-click on the value box on the face the lamp looks out of for the board
-  (Pan left / Pan right / Tilt up / Tilt down / Aim at block…). Tap the box, or choose the last row,
-  then right-click a block to aim at it; sneak-click cancels.
+- **With Create:** hold right-click on the value box on the face the lamp looks out of for the
+  aiming screen: a pan slider, a tilt slider and an *Aim at block…* button. The lamp turns to the
+  angle under the mouse as it moves along a slider, so you see where the beam would go; left-click
+  sets that slider and leaves the screen open for the other. The mouse wheel moves a degree at a
+  time and Shift snaps to 15°. Right-click or Escape closes the screen, and the lamp goes back to
+  whatever was last set.
+- **Aim at block:** tap the value box, or use the button on the aiming screen. The block you look
+  at, at any distance, is outlined; the attack button aims the lamp at it and the use button
+  cancels. It stays on until you do one or the other, wherever you walk.
 - **Without Create:** sneak-click a face of the lamp with an empty hand and the head swings 15°
   towards that face.
 
@@ -90,8 +96,17 @@ places a beam would light below this are left dark).
 Lit floodlights and spotlights draw a faint cone along their beam, cut short at the first block
 that stops light. It is only a drawing, made once a frame for the lamps within 112 blocks: what is
 lit is decided by the server. It is drawn after all of the world's blocks, which is late enough
-that Distant Horizons' blend between near and far terrain does not wipe it out. Client settings (`config/poweredlights-client.toml`, section `beam`):
-`enabled`, `opacity`, `spotlightLength` (16), `floodlightLength` (6).
+that Distant Horizons' blend between near and far terrain does not wipe it out.
+
+Client settings (`config/poweredlights-client.toml`, section `beam`): `enabled`, `opacity`,
+`spotlightLength` (16), `floodlightLength` (6) and `blend`, which says how the cone is laid over
+what is behind it:
+
+- `HAZE` (the default) moves what is behind towards the beam's colour: the cone shows against the
+  dark and leaves what is already bright almost as it was;
+- `LIGHTEN` shows the beam's colour, at the strength of `opacity`, wherever what is behind is
+  darker, and leaves anything brighter exactly as it was (it wants a higher `opacity`, 0.3 or so);
+- `GLOW` adds the beam's light on top, which brightens everything behind it.
 
 With the **Veil** mod installed, the 16 lit floodlights and spotlights nearest the camera also get
 a Veil light each, which brightens the surfaces the beam falls on (`beam.veil`, on by default).
@@ -167,7 +182,7 @@ logs a single error at startup naming the mod, and lamps then work without power
 
 ```
 ./gradlew build                    # jar in build/libs, unit tests
-./gradlew runGameTestServer        # 60 in-game tests, no optional mods
+./gradlew runGameTestServer        # 63 in-game tests, no optional mods
 ./gradlew runGameTestServerPower   # the same with Create, Electro Energetics and FramedBlocks installed
 python3 -I tools/test_make_assets.py
 tools/boot_test.sh none|pg|cee|both   # real server, built jar, chosen optional mods
@@ -195,12 +210,11 @@ head is aimed; a lamp's outline is half a pixel narrower than its hub caps, so a
 past it; a player in adventure mode can change a lamp's casing and nudge its aim; a beam cut off at
 an unloaded chunk is not refreshed when that chunk loads; a block changed inside a beam by
 something that sends no block update (some commands and mods) goes unnoticed until the lamp next
-rebuilds; while a
-player is choosing a target, a claim or protection mod is not consulted about the lamp being
-re-aimed; if Electro Energetics is added to a world that already has lamps, a lamp only becomes a
+rebuilds; a claim or protection mod is not consulted when a player re-aims a lamp; without Create
+there is no aiming screen and no aim-at-block, only the sneak-click; if Electro Energetics is added to a world that already has lamps, a lamp only becomes a
 CEE device once its block state next changes; the startup check for each power mod covers most, not
-all, of the internals the integration uses; the drawn beam is strong in daylight and may blend
-oddly against water or stained glass (`beam.opacity` tones it down).
+all, of the internals the integration uses; the drawn beam may blend oddly against water or
+stained glass, and under a shader pack it can trail a little behind the world as the camera moves.
 
 ## Licence
 

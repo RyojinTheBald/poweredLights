@@ -5,13 +5,13 @@ import com.poweredlights.block.entity.LightField;
 import com.poweredlights.compat.Compat;
 import com.poweredlights.gametest.ProductionSelfTest;
 import com.poweredlights.light.BeamWatch;
+import com.poweredlights.network.AimPayloads;
 import com.poweredlights.registry.ModBlockEntities;
 import com.poweredlights.registry.ModBlocks;
 import com.poweredlights.registry.ModItems;
 import com.poweredlights.registry.ModTabs;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
-import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -39,9 +39,13 @@ public final class PoweredLights {
         ModItems.ITEMS.register(modBus);
         ModBlockEntities.BLOCK_ENTITIES.register(modBus);
         ModTabs.TABS.register(modBus);
-        // Ahead of Create's own right-click handling, so a target click is never taken for a value box.
-        NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, AimPicker::onRightClickBlock);
+        modBus.addListener(AimPayloads::register);
         NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                AimPicker.forget(player);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerChangedDimensionEvent.class, event -> {
             if (event.getEntity() instanceof ServerPlayer player) {
                 AimPicker.forget(player);
             }

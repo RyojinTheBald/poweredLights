@@ -8,10 +8,12 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 
 /** Client-only registration. Nothing outside the {@code client} package may refer to this class. */
 // The explicit `bus` argument is deprecated in late 21.1 builds, which pick the bus from the event
@@ -51,11 +53,23 @@ public final class ClientSetup {
         @SubscribeEvent
         public static void onClientTick(ClientTickEvent.Post event) {
             BeamLights.tick();
+            AimClient.tick();
+        }
+
+        @SubscribeEvent
+        public static void onClick(InputEvent.InteractionKeyMappingTriggered event) {
+            AimPick.onClick(event);
+        }
+
+        @SubscribeEvent
+        public static void onScreenOpening(ScreenEvent.Opening event) {
+            AimClient.onScreenOpening(event);
         }
 
         @SubscribeEvent
         public static void onLeaveWorld(ClientPlayerNetworkEvent.LoggingOut event) {
             BeamLights.clear();
+            AimClient.clear();
         }
 
         @SubscribeEvent
@@ -65,6 +79,7 @@ public final class ClientSetup {
             // wiped out wherever the ground behind it lies in that blend.
             if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRIPWIRE_BLOCKS) {
                 LampBeams.renderAll(event);
+                AimPick.render(event);
             }
         }
     }
