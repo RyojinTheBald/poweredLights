@@ -89,12 +89,12 @@ public final class BeamScan {
         this.cosHalfAngle = Math.cos(halfAngle);
         this.brightness = brightness;
 
-        this.minX = -reach(-direction.x, halfAngle);
-        this.maxX = reach(direction.x, halfAngle);
-        this.minY = -reach(-direction.y, halfAngle);
-        this.maxY = reach(direction.y, halfAngle);
-        this.minZ = -reach(-direction.z, halfAngle);
-        this.maxZ = reach(direction.z, halfAngle);
+        this.minX = -reach(range, -direction.x, halfAngle);
+        this.maxX = reach(range, direction.x, halfAngle);
+        this.minY = -reach(range, -direction.y, halfAngle);
+        this.maxY = reach(range, direction.y, halfAngle);
+        this.minZ = -reach(range, -direction.z, halfAngle);
+        this.maxZ = reach(range, direction.z, halfAngle);
         this.x = this.minX;
         this.y = this.minY;
         this.z = this.minZ;
@@ -117,13 +117,13 @@ public final class BeamScan {
      * the full range if the axis is inside the cone, {@code range * cos(a - halfAngle)} if within a
      * right angle of its edge, and nowhere otherwise. Rounded up with a block to spare.
      */
-    private int reach(double component, double halfAngle) {
+    static int reach(int range, double component, double halfAngle) {
         double angle = Math.acos(Math.max(-1.0, Math.min(1.0, component)));
         double beyondEdge = Math.max(0.0, angle - halfAngle);
         if (beyondEdge >= Math.PI / 2) {
             return 1;
         }
-        return Math.min(this.range, (int) Math.ceil(this.range * Math.cos(beyondEdge)) + 1);
+        return Math.min(range, (int) Math.ceil(range * Math.cos(beyondEdge)) + 1);
     }
 
     /** Runs until finished or out of read budget. Returns true once {@link #result()} is complete. */

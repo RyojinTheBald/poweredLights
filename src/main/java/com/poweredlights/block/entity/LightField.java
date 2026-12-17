@@ -209,6 +209,10 @@ public final class LightField {
         this.rebuildAsked = true;
     }
 
+    public boolean isRebuildAsked() {
+        return this.rebuildAsked;
+    }
+
     /** Returns whether a recalculation was requested, and clears the request. */
     public boolean takeRebuildRequest() {
         boolean requested = this.rebuildAsked;

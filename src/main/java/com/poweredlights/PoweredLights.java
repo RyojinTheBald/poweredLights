@@ -4,6 +4,7 @@ import com.poweredlights.block.entity.AimPicker;
 import com.poweredlights.block.entity.LightField;
 import com.poweredlights.compat.Compat;
 import com.poweredlights.gametest.ProductionSelfTest;
+import com.poweredlights.light.BeamWatch;
 import com.poweredlights.registry.ModBlockEntities;
 import com.poweredlights.registry.ModBlocks;
 import com.poweredlights.registry.ModItems;
@@ -16,8 +17,10 @@ import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.slf4j.Logger;
@@ -50,6 +53,12 @@ public final class PoweredLights {
         NeoForge.EVENT_BUS.addListener(LevelEvent.Unload.class, event -> {
             if (event.getLevel() instanceof Level level && !level.isClientSide()) {
                 LightField.forget(level);
+                BeamWatch.forget(level);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener(BlockEvent.NeighborNotifyEvent.class, event -> {
+            if (event.getLevel() instanceof ServerLevel level) {
+                BeamWatch.blockChanged(level, event.getPos());
             }
         });
     }

@@ -5,6 +5,8 @@ import com.poweredlights.block.LampBlock;
 import com.poweredlights.block.LampFamily;
 import com.poweredlights.block.MountFrame;
 import com.poweredlights.light.BeamScan;
+import com.poweredlights.light.BeamVolume;
+import com.poweredlights.light.BeamWatch;
 import com.poweredlights.light.LampSightings;
 import com.poweredlights.light.LightDriver;
 import com.poweredlights.light.SurfaceLight;
@@ -51,6 +53,9 @@ public final class LampLogic {
     private Beam beam;
     @Nullable
     private SurfaceLight beamBrightness;
+    /** The beam last handed to {@link BeamWatch}. */
+    @Nullable
+    private Beam watched;
     private boolean powerSynced;
     private boolean lightsReclaimed;
     private int ticksSinceLoad;
@@ -131,6 +136,11 @@ public final class LampLogic {
             this.driver.invalidate();
         }
         Beam beam = beamFor(state, lamp);
+        if (beam != this.watched) {
+            this.watched = beam;
+            BeamWatch.set(level, pos, this.blockEntity, this.lights,
+                    beam == null ? null : new BeamVolume(pos, beam.direction(), beam.range(), beam.halfAngle()));
+        }
         if (this.driver.tick(level, pos, beam, Config.aimSettleTicks(),
                 () -> BeamScan.cone(level, pos, beam.direction(), beam.range(), beam.halfAngle(), beam.brightness()),
                 ModBlocks.LIGHT.get())) {
@@ -173,6 +183,8 @@ public final class LampLogic {
         if (level != null && !level.isClientSide()) {
             BlockPos pos = this.blockEntity.getBlockPos();
             this.driver.cancel();
+            this.watched = null;
+            BeamWatch.stop(level, pos);
             this.lights.reclaim(level, pos);
             this.lights.removeAll(level, pos);
         }

@@ -109,8 +109,9 @@ Working out where a beam lands is the expensive part, so it is rationed:
 - a rebuild adds and removes only the light blocks that differ from before;
 - rebuilds are spread over ticks under a budget shared between every lamp that has work to do, so
   one constantly-rebuilding lamp slows the others in proportion instead of shutting them out;
-- after blocks change inside a beam (pistons, farms, doors) the lamp waits a second from the end of
-  its last rebuild before starting another;
+- a block placed, broken or changed anywhere a beam reaches makes its lamp rebuild (one hidden from
+  the lamp behind a wall does not), but after one rebuild the lamp waits a second before starting
+  another, so pistons, farms and redstone working inside a beam cost at most one rebuild a second;
 - a lamp never loads or generates a chunk to work out its beam.
 
 Measured in the tests, one full rebuild over open ground (single cold runs, so rough):
@@ -166,7 +167,7 @@ logs a single error at startup naming the mod, and lamps then work without power
 
 ```
 ./gradlew build                    # jar in build/libs, unit tests
-./gradlew runGameTestServer        # 57 in-game tests, no optional mods
+./gradlew runGameTestServer        # 60 in-game tests, no optional mods
 ./gradlew runGameTestServerPower   # the same with Create, Electro Energetics and FramedBlocks installed
 python3 -I tools/test_make_assets.py
 tools/boot_test.sh none|pg|cee|both   # real server, built jar, chosen optional mods
@@ -192,8 +193,9 @@ table in `block/LampFamily.java`.
 Structures and contraptions turn a lamp's mounting with its block but not where its
 head is aimed; a lamp's outline is half a pixel narrower than its hub caps, so a click on a cap goes
 past it; a player in adventure mode can change a lamp's casing and nudge its aim; a beam cut off at
-an unloaded chunk is not refreshed when that chunk loads; a change inside a beam is noticed when
-one of the lamp's light blocks is beside it, which is the usual case but not every case; while a
+an unloaded chunk is not refreshed when that chunk loads; a block changed inside a beam by
+something that sends no block update (some commands and mods) goes unnoticed until the lamp next
+rebuilds; while a
 player is choosing a target, a claim or protection mod is not consulted about the lamp being
 re-aimed; if Electro Energetics is added to a world that already has lamps, a lamp only becomes a
 CEE device once its block state next changes; the startup check for each power mod covers most, not

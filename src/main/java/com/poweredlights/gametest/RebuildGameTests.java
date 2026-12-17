@@ -7,6 +7,7 @@ import com.poweredlights.block.entity.LampAim;
 import com.poweredlights.block.entity.LampHost;
 import com.poweredlights.block.entity.LightField;
 import com.poweredlights.light.BeamScan;
+import com.poweredlights.light.BeamWatch;
 import com.poweredlights.power.PowerRequirement;
 import com.poweredlights.registry.ModBlocks;
 import java.util.HashSet;
@@ -143,6 +144,103 @@ public final class RebuildGameTests {
                 .thenIdle(45)
                 .thenExecute(() -> helper.assertTrue(lights(helper).equals(expectedLights(helper)),
                         "a destroyed light block must be put back by the next rebuild"))
+                .thenSucceed();
+    }
+
+    /**
+     * A block put in the middle of a beam, touching none of its light, shades what is behind it and
+     * is lit itself; taking it away again undoes both.
+     */
+    @GameTest(template = ROOM, batch = UNLIMITED, timeoutTicks = 300)
+    public static void aBlockPlacedInMidBeamIsNoticed(GameTestHelper helper) {
+        helper.setBlock(LAMP, ModBlocks.lamp("spotlight_normally_on").get().defaultBlockState()
+                .setValue(LampBlock.FACING, Direction.DOWN));
+        BlockPos onTheFloor = new BlockPos(4, 2, 4);
+        BlockPos inMidBeam = new BlockPos(4, 5, 4);
+        BlockPos onTopOfIt = new BlockPos(4, 6, 4);
+        int[] rebuilds = {0};
+        helper.startSequence()
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    helper.assertBlockPresent(ModBlocks.LIGHT.get(), onTheFloor);
+                    for (Direction side : Direction.values()) {
+                        helper.assertTrue(!helper.getBlockState(inMidBeam.relative(side)).is(ModBlocks.LIGHT.get()),
+                                "precondition: no light beside the place the block goes");
+                    }
+                    helper.setBlock(inMidBeam, Blocks.STONE);
+                })
+                .thenIdle(45)
+                .thenExecute(() -> {
+                    helper.assertBlockPresent(ModBlocks.LIGHT.get(), onTopOfIt);
+                    helper.assertTrue(!helper.getBlockState(onTheFloor).is(ModBlocks.LIGHT.get()),
+                            "the floor in the block's shadow must go dark");
+                    helper.setBlock(inMidBeam, Blocks.AIR);
+                })
+                .thenIdle(45)
+                .thenExecute(() -> {
+                    helper.assertBlockPresent(ModBlocks.LIGHT.get(), onTheFloor);
+                    helper.assertTrue(helper.getBlockState(onTopOfIt).isAir(), "the light on the block must go with it");
+                    rebuilds[0] = host(helper).logic().driver().rebuildCount();
+                })
+                .thenIdle(60)
+                .thenExecute(() -> helper.assertTrue(host(helper).logic().driver().rebuildCount() == rebuilds[0],
+                        "with nothing changing, the lamp must not keep rebuilding"))
+                .thenSucceed();
+    }
+
+    /** A lamp's beam is watched for block changes exactly while the lamp is lit and in the world. */
+    @GameTest(template = ROOM, batch = UNLIMITED, timeoutTicks = 200)
+    public static void aBeamIsWatchedOnlyWhileItsLampIsLit(GameTestHelper helper) {
+        BlockPos lamp = helper.absolutePos(LAMP);
+        helper.setBlock(LAMP, litCeilingFloodlight());
+        helper.startSequence()
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    helper.assertTrue(BeamWatch.isWatching(helper.getLevel(), lamp), "a lit lamp's beam must be watched");
+                    helper.setBlock(LAMP.above(), Blocks.REDSTONE_BLOCK);
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    BlockState state = helper.getBlockState(LAMP);
+                    helper.assertTrue(!((LampBlock) state.getBlock()).isLit(state),
+                            "precondition: a redstone signal turns a normally-on lamp off");
+                    helper.assertTrue(!BeamWatch.isWatching(helper.getLevel(), lamp), "a dark lamp has no beam to watch");
+                    helper.setBlock(LAMP.above(), Blocks.STONE);
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    helper.assertTrue(BeamWatch.isWatching(helper.getLevel(), lamp), "lit again, watched again");
+                    helper.setBlock(LAMP, Blocks.AIR);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> helper.assertTrue(!BeamWatch.isWatching(helper.getLevel(), lamp),
+                        "a lamp that is gone must not be watched"))
+                .thenSucceed();
+    }
+
+    /** A block changing beside a beam, or inside its cone but out of its sight, is none of the lamp's business. */
+    @GameTest(template = ROOM, batch = UNLIMITED, timeoutTicks = 200)
+    public static void aBlockChangingWhereTheBeamDoesNotReachCostsNoRebuild(GameTestHelper helper) {
+        helper.setBlock(LAMP, litCeilingFloodlight());
+        // Under the ceiling in a corner: level with the lamp, well outside a beam pointing down.
+        BlockPos besideTheBeam = new BlockPos(1, 8, 1);
+        // Straight below the lamp, but under the floor.
+        BlockPos underTheFloor = new BlockPos(4, 0, 4);
+        int[] rebuilds = {0};
+        helper.startSequence()
+                .thenIdle(SETTLE)
+                .thenExecute(() -> {
+                    rebuilds[0] = host(helper).logic().driver().rebuildCount();
+                    helper.setBlock(besideTheBeam, Blocks.STONE);
+                    helper.setBlock(besideTheBeam, Blocks.AIR);
+                    BlockState wasUnderTheFloor = helper.getBlockState(underTheFloor);
+                    helper.setBlock(underTheFloor, Blocks.GLOWSTONE);
+                    helper.setBlock(underTheFloor, wasUnderTheFloor);
+
+                })
+                .thenIdle(40)
+                .thenExecute(() -> helper.assertTrue(host(helper).logic().driver().rebuildCount() == rebuilds[0],
+                        "changes the beam cannot reach must not make the lamp rebuild"))
                 .thenSucceed();
     }
 
