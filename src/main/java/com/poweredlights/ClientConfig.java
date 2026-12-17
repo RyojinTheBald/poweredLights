@@ -1,5 +1,6 @@
 package com.poweredlights;
 
+import com.poweredlights.client.BeamBlend;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /** Settings that only change what a player sees. Uses no client classes, so a server can load it too. */
@@ -9,6 +10,7 @@ public final class ClientConfig {
     private static final ModConfigSpec.BooleanValue BEAM_ENABLED;
     private static final ModConfigSpec.DoubleValue BEAM_OPACITY;
     private static final ModConfigSpec.DoubleValue SPOTLIGHT_LENGTH;
+    private static final ModConfigSpec.EnumValue<BeamBlend> BEAM_BLEND;
     private static final ModConfigSpec.DoubleValue FLOODLIGHT_LENGTH;
     private static final ModConfigSpec.BooleanValue VEIL;
     private static final ModConfigSpec.BooleanValue VEIL_SHADOWS;
@@ -20,6 +22,13 @@ public final class ClientConfig {
         BEAM_ENABLED = builder.comment("Draw the beam.").define("enabled", true);
         BEAM_OPACITY = builder.comment("How strong the beam is at the lens; it fades to nothing at its far end.")
                 .defineInRange("opacity", 0.08, 0.0, 1.0);
+        BEAM_BLEND = builder.comment("How the beam is laid over what is behind it.",
+                "HAZE: what is behind is moved towards the beam's colour, so the beam shows against the dark and",
+                "leaves what is already bright almost as it was.",
+                "LIGHTEN: the beam's colour, at the strength of 'opacity', wherever what is behind is darker; what is",
+                "brighter is left exactly as it was. Wants a higher opacity, 0.3 or so.",
+                "GLOW: the beam's light added on top, which brightens everything behind it.")
+                .defineEnum("blend", BeamBlend.HAZE);
         SPOTLIGHT_LENGTH = builder.comment("How far a spotlight's beam is drawn, in blocks.")
                 .defineInRange("spotlightLength", 16.0, 1.0, 48.0);
         FLOODLIGHT_LENGTH = builder.comment("How far a floodlight's beam is drawn, in blocks.")
@@ -41,6 +50,10 @@ public final class ClientConfig {
 
     public static double beamOpacity() {
         return SPEC.isLoaded() ? BEAM_OPACITY.get() : BEAM_OPACITY.getDefault();
+    }
+
+    public static BeamBlend beamBlend() {
+        return SPEC.isLoaded() ? BEAM_BLEND.get() : BEAM_BLEND.getDefault();
     }
 
     public static double beamLength(boolean spotlight) {

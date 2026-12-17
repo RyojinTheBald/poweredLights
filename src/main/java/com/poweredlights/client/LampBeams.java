@@ -28,7 +28,7 @@ import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
 /**
- * The beam drawn from a lit floodlight or spotlight: two faint additive cones, one inside the
+ * The beam drawn from a lit floodlight or spotlight: two faint cones, one inside the
  * other, fading out along their length. It shows where the lamp points; the light itself comes
  * from the light blocks the server places.
  */
@@ -76,6 +76,10 @@ public final class LampBeams {
         Vec3 camera = event.getCamera().getPosition();
         Frustum frustum = event.getFrustum();
         MultiBufferSource.BufferSource buffers = minecraft.renderBuffers().bufferSource();
+        BeamBlend blend = ClientConfig.beamBlend();
+        RenderType renderType = BeamRenderTypes.of(blend);
+        // Lightening compares colours, so the strength goes into the colour itself.
+        boolean strengthInColour = blend == BeamBlend.LIGHTEN;
         VertexConsumer buffer = null;
         Matrix4f pose = new PoseStack().last().pose();
         for (BlockEntity lamp : lamps) {
@@ -92,14 +96,14 @@ public final class LampBeams {
                 continue;
             }
             if (buffer == null) {
-                buffer = buffers.getBuffer(RenderType.dragonRays());
+                buffer = buffers.getBuffer(renderType);
             }
             Vec3[][] rings = ringsFor(lamp, beam);
-            cone(rings[0], rings[1], opacity * 0.45F, camera, pose, buffer);
-            cone(rings[2], rings[3], opacity, camera, pose, buffer);
+            cone(rings[0], rings[1], opacity * 0.45F, camera, pose, buffer, strengthInColour);
+            cone(rings[2], rings[3], opacity, camera, pose, buffer, strengthInColour);
         }
         if (buffer != null) {
-            buffers.endBatch(RenderType.dragonRays());
+            buffers.endBatch(renderType);
         }
     }
 
@@ -184,25 +188,32 @@ public final class LampBeams {
     }
 
     /** One cone surface, drawn from both sides so it shows from inside the beam as well as outside. */
-    private static void cone(Vec3[] near, Vec3[] far, float alpha, Vec3 corner, Matrix4f pose, VertexConsumer buffer) {
+    private static void cone(Vec3[] near, Vec3[] far, float alpha, Vec3 corner, Matrix4f pose, VertexConsumer buffer,
+            boolean strengthInColour) {
         for (int i = 0; i < SEGMENTS; i++) {
             int next = (i + 1) % SEGMENTS;
-            triangle(buffer, pose, corner, near[i], alpha, far[i], 0.0F, far[next], 0.0F);
-            triangle(buffer, pose, corner, near[i], alpha, far[next], 0.0F, near[next], alpha);
-            triangle(buffer, pose, corner, near[i], alpha, far[next], 0.0F, far[i], 0.0F);
-            triangle(buffer, pose, corner, near[i], alpha, near[next], alpha, far[next], 0.0F);
+            triangle(buffer, pose, corner, strengthInColour, near[i], alpha, far[i], 0.0F, far[next], 0.0F);
+            triangle(buffer, pose, corner, strengthInColour, near[i], alpha, far[next], 0.0F, near[next], alpha);
+            triangle(buffer, pose, corner, strengthInColour, near[i], alpha, far[next], 0.0F, far[i], 0.0F);
+            triangle(buffer, pose, corner, strengthInColour, near[i], alpha, near[next], alpha, far[next], 0.0F);
         }
     }
 
-    private static void triangle(VertexConsumer buffer, Matrix4f pose, Vec3 corner, Vec3 a, float alphaA, Vec3 b,
-            float alphaB, Vec3 c, float alphaC) {
-        vertex(buffer, pose, corner, a, alphaA);
-        vertex(buffer, pose, corner, b, alphaB);
-        vertex(buffer, pose, corner, c, alphaC);
+    private static void triangle(VertexConsumer buffer, Matrix4f pose, Vec3 corner, boolean strengthInColour, Vec3 a,
+            float alphaA, Vec3 b, float alphaB, Vec3 c, float alphaC) {
+        vertex(buffer, pose, corner, a, alphaA, strengthInColour);
+        vertex(buffer, pose, corner, b, alphaB, strengthInColour);
+        vertex(buffer, pose, corner, c, alphaC, strengthInColour);
     }
 
-    private static void vertex(VertexConsumer buffer, Matrix4f pose, Vec3 corner, Vec3 point, float alpha) {
-        buffer.addVertex(pose, (float) (point.x - corner.x), (float) (point.y - corner.y), (float) (point.z - corner.z))
-                .setColor(RED, GREEN, BLUE, alpha);
+    private static void vertex(VertexConsumer buffer, Matrix4f pose, Vec3 corner, Vec3 point, float alpha,
+            boolean strengthInColour) {
+        VertexConsumer vertex = buffer.addVertex(pose, (float) (point.x - corner.x), (float) (point.y - corner.y),
+                (float) (point.z - corner.z));
+        if (strengthInColour) {
+            vertex.setColor(RED * alpha, GREEN * alpha, BLUE * alpha, 1.0F);
+        } else {
+            vertex.setColor(RED, GREEN, BLUE, alpha);
+        }
     }
 }
