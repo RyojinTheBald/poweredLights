@@ -290,8 +290,12 @@ public final class BeamScan {
             return FREE;
         }
         BlockState state = section.getBlockState(px & 15, py & 15, pz & 15);
-        if (state.isAir() || state.is(ModBlocks.LIGHT.get())) {
+        if (BeamRules.isEmpty(state) || state.is(ModBlocks.LIGHT.get())) {
             return FREE;
+        }
+        if (state.isAir()) {
+            // Something another mod calls air: the beam passes it, and no light goes there.
+            return OTHER;
         }
         BlockState block = BeamRules.withoutFluid(state);
         if (block == null) {

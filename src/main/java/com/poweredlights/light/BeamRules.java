@@ -5,6 +5,7 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 
@@ -52,6 +53,16 @@ public final class BeamRules {
             return state.setValue(BlockStateProperties.WATERLOGGED, false);
         }
         return null;
+    }
+
+    /**
+     * Whether a position holds nothing at all, so a light block may be put there. Only the game's
+     * own kinds of air count. Other mods have blocks that say they are air and still do something,
+     * such as the block Create keeps between two crushing wheels; a beam passes those and leaves
+     * them alone.
+     */
+    public static boolean isEmpty(BlockState state) {
+        return state.is(Blocks.AIR) || state.is(Blocks.CAVE_AIR) || state.is(Blocks.VOID_AIR);
     }
 
     private static boolean stopsLight(BlockState state, BlockGetter level, BlockPos pos) {

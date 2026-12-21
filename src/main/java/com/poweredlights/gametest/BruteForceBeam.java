@@ -49,12 +49,13 @@ public final class BruteForceBeam {
             return false;
         }
         BlockState state = level.getBlockState(pos);
-        return state.isAir() || state.is(ModBlocks.LIGHT.get());
+        return BeamRules.isEmpty(state) || state.is(ModBlocks.LIGHT.get());
     }
 
     /** Anything that is neither free nor just fluid: light can land beside it. */
     private static boolean isSurface(Level level, BlockPos pos) {
-        return level.isLoaded(pos) && !isFree(level, pos) && BeamRules.withoutFluid(level.getBlockState(pos)) != null;
+        return level.isLoaded(pos) && !level.getBlockState(pos).isAir() && !isFree(level, pos)
+                && BeamRules.withoutFluid(level.getBlockState(pos)) != null;
     }
 
     /**

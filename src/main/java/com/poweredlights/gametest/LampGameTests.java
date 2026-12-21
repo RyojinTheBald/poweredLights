@@ -150,6 +150,41 @@ public final class LampGameTests {
     }
 
     /**
+     * Create keeps an invisible block between two crushing wheels that takes in what is fed to them,
+     * and that block counts as air. A beam must leave it where it is. Does nothing without Create.
+     */
+    @GameTest(template = ROOM, batch = UNPOWERED, timeoutTicks = 400)
+    public static void aBeamLeavesTheGapBetweenCrushingWheelsAlone(GameTestHelper helper) {
+        var registry = net.minecraft.core.registries.BuiltInRegistries.BLOCK;
+        var wheel = registry.getOptional(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("create", "crushing_wheel"));
+        var controller = registry.getOptional(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("create", "crushing_wheel_controller"));
+        if (wheel.isEmpty() || controller.isEmpty()) {
+            helper.succeed();
+            return;
+        }
+        // Two upright wheels on the floor with a one-block gap between them, straight under the lamp.
+        BlockPos gap = FLOOR_BELOW_LAMP;
+        BlockState upright = wheel.get().defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.AXIS, Direction.Axis.Y);
+        helper.setBlock(gap.west(), upright);
+        helper.setBlock(gap.east(), upright);
+        int[] checks = {0};
+        helper.startSequence()
+                // The wheels look for their partner once a second.
+                .thenWaitUntil(() -> helper.assertBlockPresent(controller.get(), gap))
+                .thenExecute(() -> helper.setBlock(LAMP, ceilingLamp("floodlight_normally_on")))
+                .thenWaitUntil(() -> helper.assertTrue(!lights(helper).isEmpty(), "the floodlight is lit"))
+                // Long enough for the lamp to rebuild several times and the wheels to look again.
+                .thenExecuteFor(100, () -> {
+                    checks[0]++;
+                    helper.assertBlockPresent(controller.get(), gap);
+                })
+                .thenExecute(() -> helper.assertTrue(checks[0] >= 100, "the gap was watched for the whole time"))
+                .thenSucceed();
+    }
+
+    /**
      * A tube light or LED panel glows itself, but only while its beam is on: electricity alone is not
      * enough. A floodlight or spotlight never does.
      */

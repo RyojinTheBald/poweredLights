@@ -1,6 +1,7 @@
 package com.poweredlights.block.entity;
 
 import com.poweredlights.block.BeamLightBlock;
+import com.poweredlights.light.BeamRules;
 import it.unimi.dsi.fastutil.objects.Object2IntMap;
 import it.unimi.dsi.fastutil.objects.Object2IntMaps;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
@@ -114,14 +115,15 @@ public final class LightField {
         this.updating = true;
         try {
             BlockState state = level.getBlockState(key);
-            if (!state.isAir() && !(state.getBlock() instanceof BeamLightBlock)) {
+            boolean empty = BeamRules.isEmpty(state);
+            if (!empty && !(state.getBlock() instanceof BeamLightBlock)) {
                 return false;
             }
             Object2IntMap<BlockPos> sharedWith = owners.computeIfAbsent(key, k -> new Object2IntOpenHashMap<>());
             sharedWith.put(owner, brightness);
             this.active.put(key, brightness);
             // A light of another kind that somebody else also owns is left as that kind.
-            Block kind = state.isAir() || sharedWith.size() == 1 ? lightBlock : state.getBlock();
+            Block kind = empty || sharedWith.size() == 1 ? lightBlock : state.getBlock();
             BlockState wanted = BeamLightBlock.at(kind, brightest(sharedWith));
             if (state != wanted) {
                 level.setBlock(key, wanted, Block.UPDATE_CLIENTS);
