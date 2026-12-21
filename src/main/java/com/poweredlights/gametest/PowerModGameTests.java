@@ -138,6 +138,122 @@ public final class PowerModGameTests {
                 .thenSucceed();
     }
 
+    /** One of each kind of lamp, as a player would hang them from a ceiling, in the order they are wired. */
+    private static java.util.Map<BlockPos, BlockState> oneOfEachKind() {
+        java.util.Map<BlockPos, BlockState> lamps = new java.util.LinkedHashMap<>();
+        lamps.put(LAMP, ceilingFloodlight());
+        lamps.put(LAMP.east(2), ModBlocks.lamp("spotlight_normally_on").get().defaultBlockState()
+                .setValue(LampBlock.FACING, Direction.DOWN));
+        lamps.put(LAMP.south(2), ModBlocks.lamp("tube_light_normally_on").get().defaultBlockState());
+        lamps.put(LAMP.east(2).south(2), ModBlocks.lamp("led_panel_normally_on").get().defaultBlockState()
+                .setValue(LampBlock.FACING, Direction.DOWN));
+        return lamps;
+    }
+
+    private static void assertEveryKindIsFullyLit(GameTestHelper helper, java.util.Map<BlockPos, BlockState> lamps,
+            String supply) {
+        lamps.forEach((pos, placed) -> {
+            BlockState state = helper.getBlockState(pos);
+            String name = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(placed.getBlock()).getPath();
+            int level = state.getValue(LampBlock.SUPPLY);
+            helper.assertTrue(level == 15, name + " on " + supply + " must be at full, not " + level);
+            LampBlock lamp = (LampBlock) state.getBlock();
+            helper.assertTrue(lamp.isLit(state), name + " on " + supply + " must be lit");
+            if (!lamp.family().aimable()) {
+                int glow = state.getLightEmission(helper.getLevel(), helper.absolutePos(pos));
+                helper.assertTrue(glow == 15, name + " on " + supply + " must glow at 15, not " + glow);
+            }
+        });
+    }
+
+    /**
+     * In every position a lamp can be placed in, clicking each of its two studs must select a
+     * different terminal, and the wire must attach at that stud.
+     */
+    @GameTest(template = ROOM, batch = BATCH, timeoutTicks = 600)
+    public static void everyLampOffersItsTwoStudsAsSeparateTerminals(GameTestHelper helper) {
+        if (!Compat.powerGrid() && !Compat.cee()) {
+            helper.succeed();
+            return;
+        }
+        var sequence = helper.startSequence();
+        ModBlocks.lamps().forEach((name, block) -> {
+            LampFamily family = ((LampBlock) block.get()).family();
+            for (Direction facing : Direction.values()) {
+                for (boolean turned : new boolean[] {false, true}) {
+                    BlockState state = block.get().defaultBlockState()
+                            .setValue(LampBlock.FACING, facing).setValue(LampBlock.TURNED, turned);
+                    String what = name + " facing " + facing + (turned ? " turned" : "");
+                    sequence.thenExecute(() -> helper.setBlock(LAMP, state))
+                            .thenIdle(2)
+                            .thenExecute(() -> {
+                                Vec3[] studs = TerminalLayout.terminals(family, facing, turned);
+                                BlockPos lamp = helper.absolutePos(LAMP);
+                                if (Compat.powerGrid()) {
+                                    String problem = PgTestSupport.describeProblem(helper.getLevel(), lamp, studs);
+                                    helper.assertTrue(problem == null, what + " with Power Grid: " + problem);
+                                }
+                                if (Compat.cee()) {
+                                    String problem = CeeTestSupport.describeProblem(helper.getLevel(), lamp, studs);
+                                    helper.assertTrue(problem == null, what + " with Electro Energetics: " + problem);
+                                }
+                            });
+                }
+            }
+        });
+        sequence.thenSucceed();
+    }
+
+    /** Every kind of lamp on one supply, side by side: each gets the same voltage and each must light. */
+    @GameTest(template = ROOM, batch = BATCH, timeoutTicks = 400)
+    public static void powerGridLightsEveryKindOfLampInParallel(GameTestHelper helper) {
+        if (!Compat.powerGrid()) {
+            helper.succeed();
+            return;
+        }
+        java.util.Map<BlockPos, BlockState> lamps = oneOfEachKind();
+        lamps.forEach(helper::setBlock);
+        helper.setBlock(SOURCE, PgTestSupport.creativeVoltageSource());
+        BlockPos source = helper.absolutePos(SOURCE);
+        helper.startSequence()
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    BlockPos from = source;
+                    for (BlockPos lamp : lamps.keySet()) {
+                        PgTestSupport.wire(helper.getLevel(), from, helper.absolutePos(lamp));
+                        from = helper.absolutePos(lamp);
+                    }
+                    PgTestSupport.setSourceVolts(helper.getLevel(), source, 250.0F);
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> assertEveryKindIsFullyLit(helper, lamps, "250 V from Power Grid"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = ROOM, batch = BATCH, timeoutTicks = 400)
+    public static void electroEnergeticsLightsEveryKindOfLampInParallel(GameTestHelper helper) {
+        if (!Compat.cee()) {
+            helper.succeed();
+            return;
+        }
+        java.util.Map<BlockPos, BlockState> lamps = oneOfEachKind();
+        lamps.forEach(helper::setBlock);
+        helper.setBlock(SOURCE, CeeTestSupport.creativeBattery());
+        BlockPos source = helper.absolutePos(SOURCE);
+        helper.startSequence()
+                .thenIdle(20)
+                .thenExecute(() -> {
+                    BlockPos from = source;
+                    for (BlockPos lamp : lamps.keySet()) {
+                        CeeTestSupport.wire(helper.getLevel(), from, helper.absolutePos(lamp));
+                        from = helper.absolutePos(lamp);
+                    }
+                })
+                .thenIdle(SETTLE)
+                .thenExecute(() -> assertEveryKindIsFullyLit(helper, lamps, "a 300 V Electro Energetics battery"))
+                .thenSucceed();
+    }
+
     @GameTest(template = ROOM, batch = BATCH, timeoutTicks = 400)
     public static void powerGridLampRunsOnSlowAlternatingCurrent(GameTestHelper helper) {
         if (!Compat.powerGrid()) {
