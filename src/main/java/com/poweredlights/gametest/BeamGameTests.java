@@ -46,7 +46,10 @@ public final class BeamGameTests {
     };
     private static final double[] HALF_ANGLES = {Math.toRadians(15.0), Math.toRadians(45.0), Math.toRadians(75.0)};
     private static final SurfaceLight[] RULES = {SurfaceLight.EVERYWHERE, new SurfaceLight(15, 4, true),
-            new SurfaceLight(11, 1, true)};
+            new SurfaceLight(11, 1, true),
+            // Softer on a slant, dark past 80 degrees, dimmer towards the edge of the beam.
+            new SurfaceLight(15, 4, true, 0.5, Math.cos(Math.toRadians(80.0)), 0.35),
+            new SurfaceLight(14, 2, false, 1.0, 0.0, 0.2)};
 
     private BeamGameTests() {
     }

@@ -36,7 +36,8 @@ public final class BruteForceBeam {
             if (!isFree(level, pos)) {
                 continue;
             }
-            int brightness = brightness(level, pos, offset, distance, rule);
+            double offAxis = Math.acos(Math.min(1.0, offset.dot(direction) / distance)) / halfAngle;
+            int brightness = brightness(level, pos, offset, distance, offAxis, rule);
             if (brightness > 0 && inSight(level, lamp, pos)) {
                 lit.put(pos.immutable(), brightness);
             }
@@ -59,10 +60,12 @@ public final class BruteForceBeam {
     }
 
     /**
-     * Full brightness on a surface the ray from the lamp meets head on, less in proportion as it
-     * slants, taking the best of the surfaces beside the position.
+     * The centre of the beam is brightest and its edge is the rule's share of that. On top of that,
+     * a surface the ray meets on the slant is dimmer than one it meets head on, taking the best of
+     * the surfaces beside the position, and one past the grazing angle is dark.
      */
-    private static int brightness(Level level, BlockPos pos, Vec3 offset, double distance, SurfaceLight rule) {
+    private static int brightness(Level level, BlockPos pos, Vec3 offset, double distance, double offAxis,
+            SurfaceLight rule) {
         boolean besideASurface = false;
         double towards = 0.0;
         for (Direction side : Direction.values()) {
@@ -74,10 +77,16 @@ public final class BruteForceBeam {
         if (!besideASurface) {
             return 0;
         }
-        if (!rule.byAngle()) {
-            return rule.brightest();
+        double across = Math.min(1.0, Math.max(0.0, offAxis));
+        double light = rule.brightest() * (rule.edge() + (1.0 - rule.edge()) * (1.0 - across * across));
+        if (rule.byAngle()) {
+            double cosine = towards / distance;
+            if (cosine <= 0.0 || cosine < rule.grazingCosine()) {
+                return 0;
+            }
+            light *= Math.pow(cosine, rule.slantDimming());
         }
-        int brightness = (int) Math.round(rule.brightest() * towards / distance);
+        int brightness = (int) Math.round(light);
         return brightness >= rule.dimmest() ? brightness : 0;
     }
 

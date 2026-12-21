@@ -78,18 +78,32 @@ blocks that touch only at an edge.
 
 ## How bright
 
-Floodlights and spotlights light a surface by how squarely the beam meets it: level 15 where it
-hits head on, less the more it slants, and nothing where the beam only runs along a surface or on
-the far side of a block. A spotlight aimed down a corridor lights the wall at the end, not the
-floor on the way there. Tube lights and LED panels light every surface they see at level 15.
+A floodlight's or spotlight's beam is brightest along its centre line, level 15, and falls away
+smoothly to about a third of that at its edge. A surface the beam meets on the slant gets a little
+less than one it meets head on, and nothing where the beam comes in at more than 80 degrees from
+head on, only runs along a surface, or reaches the far side of a block. A spotlight aimed down a
+corridor lights the wall at the end, not the floor on the way there. Tube lights and LED panels
+light every surface they see at level 15.
 
 What lands on a surface is ordinary block light, so it spreads from there, one level less per
-block. Where beams overlap the brighter one counts. A floodlight or spotlight gives off no light
-of its own; a tube light or LED panel glows while it is on.
+block. That also means a lit patch can never fall away faster than one level per block: a narrow
+spot on a nearby wall looks much the same from centre to edge, and the bright centre shows on wide
+beams and distant surfaces. Where beams overlap the brighter one counts. A floodlight or spotlight
+gives off no light of its own; a tube light or LED panel glows while it is on.
 
-Config, section `light`: `angleFalloff` (true; false lights every surface in the beam in full),
-`maxLevel` (15; lower shrinks the glow around lit surfaces and dims them with it), `minLevel` (4;
-places a beam would light below this are left dark).
+Light only goes into empty air. A block another mod treats as air but uses for something, like
+the one Create keeps between two crushing wheels, is left alone, and the beam passes it.
+
+Config, section `light`:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `maxLevel` | 15 | Level in the centre of a beam, on a surface met head on. Lower shrinks the glow around lit surfaces and dims them with it. |
+| `edgeBrightness` | 0.35 | How bright the edge of a floodlight's or spotlight's beam is, as a share of its centre. 1 lights the whole beam evenly. |
+| `angleFalloff` | true | Whether a slanting surface gets less light. False lights a surface the same whichever way it faces. |
+| `slantDimming` | 0.5 | How much a slant takes off, 0 to 1. At 1 a surface met 60 degrees from head on gets half the light, at 0.5 about 70%, at 0 all of it. |
+| `grazingAngle` | 80 | Surfaces met at more than this many degrees from head on are left dark. |
+| `minLevel` | 4 | Places a floodlight or spotlight would light below this level are left dark. |
 
 ## The visible beam
 
@@ -198,7 +212,7 @@ logs a single error at startup naming the mod, and lamps then work without power
 
 ```
 ./gradlew build                    # jar in build/libs, unit tests
-./gradlew runGameTestServer        # 67 in-game tests, no optional mods
+./gradlew runGameTestServer        # 71 in-game tests, no optional mods
 ./gradlew runGameTestServerPower   # the same with Create, Electro Energetics and FramedBlocks installed
 python3 -I tools/test_make_assets.py
 tools/boot_test.sh none|pg|cee|both   # real server, built jar, chosen optional mods

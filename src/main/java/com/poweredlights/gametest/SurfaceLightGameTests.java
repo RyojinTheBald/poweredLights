@@ -72,7 +72,8 @@ public final class SurfaceLightGameTests {
                 .thenIdle(REBUILD)
                 .thenExecute(() -> {
                     assertLight(helper, new BlockPos(1, 2, 4), 15, "the wall the beam hits head on");
-                    assertLight(helper, new BlockPos(1, 3, 4), 15, "the wall just above the centre of the beam");
+                    // One block off the centre line, three quarters of the way to the edge of the beam.
+                    assertLight(helper, new BlockPos(1, 3, 4), 9, "the wall just above the centre of the beam");
                     for (int x = 2; x <= 5; x++) {
                         assertLight(helper, new BlockPos(x, 2, 4), 0, "the floor the beam runs along");
                     }
@@ -88,8 +89,9 @@ public final class SurfaceLightGameTests {
                 .thenIdle(SETTLE)
                 .thenExecute(() -> {
                     assertLight(helper, FLOOR_BELOW, 15, "the floor straight below");
-                    // Three across, three along and six down: 6 / sqrt(54) of full brightness.
-                    assertLight(helper, new BlockPos(1, 2, 1), 12, "the floor in the corner");
+                    // Three across, three along and six down: the beam meets the floor 35 degrees from
+                    // head on, which takes a tenth off, and that far out it has 60% of its centre's light.
+                    assertLight(helper, new BlockPos(1, 2, 1), 8, "the floor in the corner");
                     // Under the ceiling beside the lamp the beam does not reach at all.
                     assertLight(helper, new BlockPos(1, 8, 4), 0, "the ceiling behind the lamp");
                 })

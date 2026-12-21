@@ -47,6 +47,7 @@ public final class BeamScan {
     private final int range;
     private final double rangeSq;
     private final Vec3 direction;
+    private final double halfAngle;
     private final double cosHalfAngle;
     private final SurfaceLight brightness;
 
@@ -86,6 +87,7 @@ public final class BeamScan {
         this.range = range;
         this.rangeSq = (double) range * range;
         this.direction = direction;
+        this.halfAngle = halfAngle;
         this.cosHalfAngle = Math.cos(halfAngle);
         this.brightness = brightness;
 
@@ -214,7 +216,13 @@ public final class BeamScan {
         if (classify(px, py, pz, budget) != FREE) {
             return;
         }
-        int level = this.brightness.level(dx, dy, dz, surfacesBeside(px, py, pz, budget));
+        int surfaces = surfacesBeside(px, py, pz, budget);
+        if (surfaces == 0) {
+            return;
+        }
+        double offAxis = this.brightness.even() ? 0.0
+                : Math.acos(Math.min(1.0, along / Math.sqrt(distSq))) / this.halfAngle;
+        int level = this.brightness.level(dx, dy, dz, surfaces, offAxis);
         // The sight line is the costly question, so it is asked last.
         if (level > 0 && inSight(px, py, pz, budget)) {
             this.result.put(new BlockPos(px, py, pz), level);

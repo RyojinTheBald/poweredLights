@@ -21,6 +21,9 @@ public final class Config {
     private static final ModConfigSpec.BooleanValue ANGLE_FALLOFF;
     private static final ModConfigSpec.IntValue MAX_LEVEL;
     private static final ModConfigSpec.IntValue MIN_LEVEL;
+    private static final ModConfigSpec.DoubleValue SLANT_DIMMING;
+    private static final ModConfigSpec.DoubleValue GRAZING_ANGLE;
+    private static final ModConfigSpec.DoubleValue EDGE_BRIGHTNESS;
     /** Game tests run without a budget unless a test sets one, so their timing does not depend on each other. */
     private static final boolean UNDER_TEST = net.neoforged.neoforge.gametest.GameTestHooks.isGametestEnabled()
             || Boolean.getBoolean("poweredlights.selftest");
@@ -68,15 +71,29 @@ public final class Config {
         ANGLE_FALLOFF = builder
                 .comment("Floodlights and spotlights light a surface by how squarely the beam meets it: in full where",
                         "it hits head on, less the more it slants, and not at all where it only runs along the",
-                        "surface. When false, every surface in the beam is lit in full.",
+                        "surface. When false, a surface is lit the same whichever way it faces.",
                         "Tube lights and LED panels always light every surface in full.")
                 .define("angleFalloff", true);
+        SLANT_DIMMING = builder
+                .comment("With angleFalloff, how much a slanting surface is dimmed. At 1 a surface the beam meets at",
+                        "60 degrees from head on gets half the light; at 0.5 it gets about 70%; at 0 a slant takes",
+                        "nothing off.")
+                .defineInRange("slantDimming", 0.5, 0.0, 1.0);
+        GRAZING_ANGLE = builder
+                .comment("With angleFalloff, surfaces the beam meets at more than this many degrees from head on are",
+                        "left dark.")
+                .defineInRange("grazingAngle", 80.0, 0.0, 90.0);
+        EDGE_BRIGHTNESS = builder
+                .comment("How bright the edge of a floodlight's or spotlight's beam is, as a share of its centre.",
+                        "The light falls away smoothly from the centre line to the edge. 1 lights the whole beam",
+                        "evenly.")
+                .defineInRange("edgeBrightness", 0.35, 0.0, 1.0);
         MAX_LEVEL = builder
                 .comment("Light level of a surface lit in full. Lit surfaces glow into the space around them, one",
                         "level less per block; a lower value shrinks that glow and dims the surface with it.")
                 .defineInRange("maxLevel", 15, 1, 15);
         MIN_LEVEL = builder
-                .comment("With angleFalloff, places a beam would light below this level are left dark.")
+                .comment("Places a floodlight or spotlight would light below this level are left dark.")
                 .defineInRange("minLevel", 4, 1, 15);
         builder.pop();
 
@@ -166,10 +183,11 @@ public final class Config {
     /** How brightly a lamp of this family lights the surfaces in its beam. */
     public static SurfaceLight surfaceLight(LampFamily family) {
         int brightest = value(MAX_LEVEL);
-        if (family.aimable() && value(ANGLE_FALLOFF)) {
-            return new SurfaceLight(brightest, Math.min(brightest, value(MIN_LEVEL)), true);
+        if (!family.aimable()) {
+            return new SurfaceLight(brightest, 1, false);
         }
-        return new SurfaceLight(brightest, 1, false);
+        return new SurfaceLight(brightest, Math.min(brightest, value(MIN_LEVEL)), value(ANGLE_FALLOFF),
+                value(SLANT_DIMMING), Math.cos(Math.toRadians(value(GRAZING_ANGLE))), value(EDGE_BRIGHTNESS));
     }
 
     /** Game tests only: sets the per-tick budget, or restores the test default (unlimited) with null. */

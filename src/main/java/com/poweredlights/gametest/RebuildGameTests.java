@@ -313,30 +313,38 @@ public final class RebuildGameTests {
     @GameTest(template = ROOM, batch = UNLIMITED, timeoutTicks = 300)
     public static void aSmallChangeOfDirectionOnlyTouchesTheBlocksThatDiffer(GameTestHelper helper) {
         helper.setBlock(LAMP, litCeilingFloodlight());
-        Set<BlockPos> before = new HashSet<>();
+        java.util.Map<BlockPos, Integer> before = new java.util.HashMap<>();
         int[] changesBefore = {0};
         helper.startSequence()
                 .thenIdle(SETTLE)
                 .thenExecute(() -> {
-                    before.addAll(lights(helper));
+                    before.putAll(lightLevels(helper));
                     changesBefore[0] = host(helper).logic().lights().changeCount();
                     host(helper).logic().setAim(new LampAim(0, 30));
                 })
                 .thenIdle(45)
                 .thenExecute(() -> {
-                    Set<BlockPos> after = lights(helper);
-                    Set<BlockPos> differing = new HashSet<>(before);
-                    differing.addAll(after);
-                    Set<BlockPos> common = new HashSet<>(before);
-                    common.retainAll(after);
-                    differing.removeAll(common);
+                    java.util.Map<BlockPos, Integer> after = lightLevels(helper);
+                    // A position differs if it is lit in one beam only, or lit at another level.
+                    Set<BlockPos> everywhere = new HashSet<>(before.keySet());
+                    everywhere.addAll(after.keySet());
+                    long differing = everywhere.stream().filter(pos -> !java.util.Objects.equals(before.get(pos), after.get(pos))).count();
+                    long same = everywhere.size() - differing;
                     int changes = host(helper).logic().lights().changeCount() - changesBefore[0];
-                    helper.assertTrue(!differing.isEmpty() && !common.isEmpty(),
-                            "precondition: the two beams overlap but differ");
-                    helper.assertTrue(changes == differing.size(), "the beams differ in " + differing.size()
+                    helper.assertTrue(differing > 0 && same > 0, "precondition: the two beams overlap but differ");
+                    helper.assertTrue(changes == differing, "the beams differ in " + differing
                             + " positions but " + changes + " light blocks were placed or removed");
                 })
                 .thenSucceed();
+    }
+
+    /** Every light block in the room and its level. */
+    private static java.util.Map<BlockPos, Integer> lightLevels(GameTestHelper helper) {
+        java.util.Map<BlockPos, Integer> levels = new java.util.HashMap<>();
+        for (BlockPos pos : lights(helper)) {
+            levels.put(pos, helper.getBlockState(pos).getValue(com.poweredlights.block.BeamLightBlock.LEVEL));
+        }
+        return levels;
     }
 
     // ------------------------------------------------------------------------------ budget
